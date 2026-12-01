@@ -1,4 +1,4 @@
-"""SourceResolvers backed by ``yt-dlp -J`` (metadata only, no download).
+"""SourceResolvers backed by yt-dlp metadata (no download).
 
 One implementation, three platform-specific subclasses (the spec's YouTube/Twitch/Kick
 resolvers). They differ in which yt-dlp field holds the channel handle.
@@ -14,6 +14,8 @@ from clipforge.adapters.proc import ProcError, run, safe_url_arg
 from clipforge.adapters.resolvers.urls import EXTRACTOR, normalise_handle, parse_video_url
 from clipforge.domain.values import Platform
 from clipforge.ports.pipeline import ResolvedVideo, ResolveFailed, UnsupportedUrl
+
+INFO_FIELDS = "%(.{id,title,duration,is_live,uploader_id,uploader,channel,channel_id})j"
 
 
 def info_to_resolved(platform: Platform, url: str, info: dict[str, Any]) -> ResolvedVideo:
@@ -69,7 +71,10 @@ class YtDlpResolver:
             sys.executable,
             "-m",
             "yt_dlp",
-            "-J",
+            # Only the fields info_to_resolved reads. Full ``-J`` output includes every
+            # format and caption URL and passes 10 MB on popular YouTube videos.
+            "-O",
+            INFO_FIELDS,
             "--no-playlist",
             "--skip-download",
             "--no-warnings",
