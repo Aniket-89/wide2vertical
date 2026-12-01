@@ -65,15 +65,18 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
   const act = useAction();
   const hasFinal = clip.renders.some((r) => r.kind === "final");
   const usable = (targets.data ?? []).filter((t) => t.enabled && t.connected);
+  const target = usable.find((t) => t.id === targetId) ?? usable[0];
+  const alwaysPublic = target?.platform === "instagram"; // Reels have no private/unlisted
+  const shownPrivacy: Privacy = alwaysPublic ? "public" : privacy;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const out = await act.run(() =>
       api.publish(clip.id, {
-        target_id: targetId || undefined,
+        target_id: target?.id,
         title,
         description,
-        privacy,
+        privacy: shownPrivacy,
         scheduled_at: mode === "later" && at ? localToIso(at) : undefined,
       }),
     );
@@ -90,8 +93,9 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
       )}
       {targets.data && usable.length === 0 ? (
         <p className="muted">
-          Connect a YouTube channel first. On the computer running ClipForge, run
-          <code> clipforge publish connect-youtube client_secret.json</code>.
+          Connect an account first. On the computer running ClipForge, run
+          <code> clipforge publish connect-youtube client_secret.json</code> or
+          <code> clipforge publish connect-instagram --app-id …</code> (see the README).
         </p>
       ) : !hasFinal ? (
         <p className="muted">The full-quality render is still on its way. Publishing opens when it's ready.</p>
@@ -99,9 +103,9 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
         <form className="form" onSubmit={submit}>
           {usable.length > 1 && (
             <label className="field">
-              <span>Channel</span>
-              <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                {usable.map((t) => <option key={t.id} value={t.id}>{t.account_label} ({t.platform})</option>)}
+              <span>Post to</span>
+              <select value={target?.id ?? ""} onChange={(e) => setTargetId(e.target.value)}>
+                {usable.map((t) => <option key={t.id} value={t.id}>{t.platform === "instagram" ? "Instagram" : "YouTube"}: {t.account_label}</option>)}
               </select>
             </label>
           )}
@@ -116,7 +120,7 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
           <div className="field-pair">
             <label className="field">
               <span>Visibility</span>
-              <select value={privacy} onChange={(e) => setPrivacy(e.target.value as Privacy)}>
+              <select value={shownPrivacy} disabled={alwaysPublic} onChange={(e) => setPrivacy(e.target.value as Privacy)}>
                 <option value="private">Private</option>
                 <option value="unlisted">Unlisted</option>
                 <option value="public">Public</option>
@@ -136,7 +140,13 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
               <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required />
             </label>
           )}
-          {privacy !== "private" && (
+          {alwaysPublic && (
+            <p className="warn">
+              Instagram Reels are always public. The title becomes the first line of the caption,
+              followed by the description and credit.
+            </p>
+          )}
+          {target?.platform === "youtube" && privacy !== "private" && (
             <p className="warn">
               YouTube keeps uploads private until your Google API project passes its audit, whatever
               you choose here.

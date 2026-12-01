@@ -1,6 +1,6 @@
-"""Instagram / TikTok publishers: stubs behind feature flags (spec M6). Both platforms need an
-app review before content can be posted through their APIs; until that's done these refuse
-clearly instead of pretending to post."""
+"""TikTok publisher: a stub behind a feature flag (spec M6). TikTok needs an app audit before
+content can be posted through its API; until then this refuses clearly instead of pretending
+to post. (Instagram is real now: adapters/publishers/instagram.py.)"""
 
 from __future__ import annotations
 
@@ -24,11 +24,6 @@ class _Stub:
 
     def stats(self, external_ids: Sequence[str], credentials: bytes) -> dict[str, VideoStats]:
         return {}
-
-
-class InstagramPublisher(_Stub):
-    platform: ClassVar[str] = "instagram"
-    why: ClassVar[str] = "Reels posting needs a reviewed Meta app (Instagram Graph API)"
 
 
 class TikTokPublisher(_Stub):

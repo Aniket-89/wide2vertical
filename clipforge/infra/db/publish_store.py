@@ -178,6 +178,25 @@ class SqlPublishStore(SqlRenderStore):
         rows = self.session.scalars(stmt.order_by(m.Publication.id.desc()).limit(limit))
         return [publication_record(p) for p in rows]
 
+    def published_urls(self, pub_ids: Sequence[UUID]) -> dict[UUID, str]:
+        """The link each post got when it went live (feedback_events kind=published). Needed
+        where the URL can't be derived from the id (Instagram permalinks)."""
+        if not pub_ids:
+            return {}
+        wanted = {str(i) for i in pub_ids}
+        rows = self.session.scalars(
+            select(m.FeedbackEvent).where(
+                m.FeedbackEvent.workspace_id == self.workspace_id,
+                m.FeedbackEvent.kind == "published",
+                m.FeedbackEvent.payload["publication_id"].astext.in_(wanted),
+            )
+        )
+        return {
+            UUID(ev.payload["publication_id"]): str(ev.payload["url"])
+            for ev in rows
+            if ev.payload.get("url")
+        }
+
     def latest_performance(self, pub_ids: Sequence[UUID]) -> dict[UUID, dict[str, Any]]:
         """Newest pulled stats per publication (feedback_events kind=performance)."""
         if not pub_ids:

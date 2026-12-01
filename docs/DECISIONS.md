@@ -394,3 +394,27 @@ never publish it.
 - Fixed during the live check: the scheduler compared `time.monotonic()` against 0, so the
   first stats refresh could wait up to 6 h in a fresh container. It now runs on startup.
 
+
+## ADR-0040 — Instagram Reels via Facebook Login; intro text as fallback title (2026-12-01)
+
+**Context.** The owner asked for Instagram posting and for autopost to work with the AI judge
+off. Meta offers two Instagram APIs. With *Instagram Login*, a Reel must be at a public URL for
+Meta to fetch; resumable upload of a local file is documented "only for apps that have
+implemented Facebook Login for Business". A local install has no public URL.
+
+**Decision.** Owner chose the *Facebook Login* variant (graph.facebook.com v27.0 +
+rupload.facebook.com): container `media_type=REELS, upload_type=resumable` → POST bytes to
+rupload (`Authorization: OAuth`, `offset`, `file_size`) → poll `status_code` until FINISHED
+(ERROR/EXPIRED fail; give up after 15 min) → `media_publish` → read `permalink`. Connecting is
+a CLI step: a Graph API Explorer token is exchanged for a long-lived user token, and the
+linked Page's token (no expiry per Meta's access-token guide) is sealed with the user token as
+an insights fallback (Meta's docs disagree on which token insights take). Reels have no
+private/unlisted, so scheduling refuses anything but `public` for Instagram rather than
+quietly posting publicly. The permalink is read back from the `published` feedback event
+(no schema change). Still behind `CLIPFORGE_ENABLE_INSTAGRAM_PUBLISH` (spec: "later, flagged").
+
+Post titles fall back to the reviewer's intro text when there is no judge suggestion; with
+neither, autopublish still leaves the clip for a human.
+
+**Unverified against a live account:** the `instagram_business_account{id,username}` field
+expansion on /me/accounts and Page-token insights (the stats code tries both tokens).

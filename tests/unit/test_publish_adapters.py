@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from clipforge.adapters.publishers import youtube as yt
-from clipforge.adapters.publishers.stubs import InstagramPublisher
+from clipforge.adapters.publishers.stubs import TikTokPublisher
 from clipforge.adapters.secrets.aesgcm import AesGcmSecretBox, SecretUnavailable, generate_key
 from clipforge.domain.values import WorkspaceId
 from clipforge.ports.publish import PublishError, PublishNotSupported, PublishRequest
@@ -145,8 +145,8 @@ def test_bad_credentials_blob_is_refused() -> None:
 
 
 def test_stub_platforms_refuse_clearly(tmp_path: Path) -> None:
-    with pytest.raises(PublishNotSupported, match="instagram"):
-        InstagramPublisher().publish(PublishRequest(tmp_path / "x.mp4", "t", "d"), b"")
+    with pytest.raises(PublishNotSupported, match="tiktok"):
+        TikTokPublisher().publish(PublishRequest(tmp_path / "x.mp4", "t", "d"), b"")
 
 
 # ---------------------------------------------------------------- consent flow

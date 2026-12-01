@@ -20,7 +20,13 @@ from clipforge.infra.db.render_store import SqlRenderStore
 from clipforge.infra.db.session import session_scope
 from clipforge.infra.db.sources import SourceAdmin
 from clipforge.infra.logging import bind_context, configure_logging
-from clipforge.infra.registry import connect_youtube, get_container, new_secret_key
+from clipforge.infra.registry import (
+    connect_youtube,
+    get_container,
+    instagram_accounts,
+    new_secret_key,
+    seal_instagram,
+)
 from clipforge.infra.seed import seed as run_seed
 from clipforge.ports.infra import Priority
 from clipforge.ports.pipeline import PipelineError
@@ -483,7 +489,9 @@ if __name__ == "__main__":
 
 
 # ------------------------------------------------------------------ publishing (M6)
-publish_app = typer.Typer(no_args_is_help=True, help="Publish approved clips (YouTube).")
+publish_app = typer.Typer(
+    no_args_is_help=True, help="Publish approved clips (YouTube, Instagram Reels)."
+)
 app.add_typer(publish_app, name="publish")
 
 
@@ -516,6 +524,49 @@ def connect_youtube_cmd(
     with session_scope() as session:
         t = SqlPublishStore(session, _ws(), _actor()).add_target("youtube", title, ref)
     typer.secho(f"connected YouTube channel '{title}' (target {t.id})", fg=typer.colors.GREEN)
+
+
+@publish_app.command("connect-instagram")
+def connect_instagram_cmd(
+    app_id: Annotated[str, typer.Option(help="Your Meta app's App ID (App settings > Basic).")],
+    account: Annotated[
+        str | None, typer.Option(help="Instagram username to connect, if you manage several.")
+    ] = None,
+) -> None:
+    """Connect an Instagram professional account (linked to a Facebook Page). Asks for the app
+    secret and a Graph API Explorer user token without echoing them; stores tokens encrypted."""
+    secret = typer.prompt("App secret", hide_input=True)
+    short = typer.prompt("User access token from Graph API Explorer", hide_input=True)
+    s = get_settings()
+    try:
+        found, user_token, expires = instagram_accounts(s, app_id, secret, short)
+    except PipelineError as exc:
+        typer.secho(f"not connected: {exc}", fg=typer.colors.RED)
+        raise typer.Exit(1) from exc
+    if account:
+        found = [a for a in found if a.username.lower() == account.lstrip("@").lower()]
+    if not found:
+        typer.secho(
+            "no Instagram professional account found on your Facebook Pages. Link it in the "
+            "Instagram app (Settings > Accounts Center) and grant the token every permission "
+            "in the README, then try again.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(1)
+    if len(found) > 1:
+        names = ", ".join(f"@{a.username}" for a in found)
+        typer.secho(f"you manage several accounts ({names}); pick one with --account", fg="red")
+        raise typer.Exit(1)
+    acct = found[0]
+    ref = seal_instagram(s, _ws(), acct, user_token, expires)
+    with session_scope() as session:
+        t = SqlPublishStore(session, _ws(), _actor()).add_target(
+            "instagram", f"@{acct.username}", ref
+        )
+    typer.secho(
+        f"connected Instagram @{acct.username} via Page '{acct.page_name}' (target {t.id})",
+        fg=typer.colors.GREEN,
+    )
 
 
 @publish_app.command("targets")

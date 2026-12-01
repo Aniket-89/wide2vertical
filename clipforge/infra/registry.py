@@ -29,7 +29,14 @@ from clipforge.adapters.media.facecam_opencv import OpenCvFacecamDetector
 from clipforge.adapters.media.frames import RoutingFrameGrabber
 from clipforge.adapters.media.sections import RoutingSectionFetcher
 from clipforge.adapters.misc import AllowAllQuota, SystemClock
-from clipforge.adapters.publishers.stubs import InstagramPublisher, TikTokPublisher
+from clipforge.adapters.publishers.instagram import (
+    InstagramAccount,
+    InstagramCredentials,
+    InstagramPublisher,
+    exchange_long_lived,
+    find_instagram_accounts,
+)
+from clipforge.adapters.publishers.stubs import TikTokPublisher
 from clipforge.adapters.publishers.youtube import (
     YouTubePublisher,
     loopback_consent,
@@ -286,6 +293,33 @@ def connect_youtube(
     creds = loopback_consent(client_id, client_secret, show_url)
     title = YouTubePublisher().channel_title(creds)
     return title, box.seal(workspace_id, creds.dumps())
+
+
+def instagram_accounts(
+    settings: Settings, app_id: str, app_secret: str, short_token: str
+) -> tuple[list[InstagramAccount], str, str]:
+    """Exchange a Graph API Explorer token for a long-lived one and list the Instagram
+    professional accounts linked to the user's Pages. Returns (accounts, user token, expiry)."""
+    if build_secret_box(settings) is None:
+        raise PipelineError("set CLIPFORGE_SECRET_KEY first (generate one: clipforge secret-key)")
+    user_token, expires = exchange_long_lived(app_id, app_secret, short_token)
+    return find_instagram_accounts(user_token), user_token, expires.isoformat()
+
+
+def seal_instagram(
+    settings: Settings,
+    workspace_id: WorkspaceId,
+    account: InstagramAccount,
+    user_token: str,
+    expires_at: str,
+) -> str:
+    box = build_secret_box(settings)
+    if box is None:
+        raise PipelineError("set CLIPFORGE_SECRET_KEY first (generate one: clipforge secret-key)")
+    creds = InstagramCredentials(
+        account.ig_user_id, account.username, account.page_token, user_token, expires_at
+    )
+    return box.seal(workspace_id, creds.dumps())
 
 
 def build_resolvers(settings: Settings) -> list[SourceResolver]:

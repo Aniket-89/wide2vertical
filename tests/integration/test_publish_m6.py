@@ -190,6 +190,29 @@ def test_autopublish_only_for_own_channel_and_only_when_enabled(
     assert p is not None and p.title == "Auto title" and p.privacy == "private"
 
 
+def test_instagram_is_always_public_and_links_to_the_permalink(
+    client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
+) -> None:
+    insta = FakePublisher(url_template="https://www.instagram.com/reel/{id}/")
+    container.publishers = {"youtube": pub, "instagram": insta}
+    assert container.secrets is not None
+    ref = container.secrets.seal(WS, b'{"ig_user_id": "1", "page_token": "p"}')
+    target = SqlPublishStore(db, WS).add_target("instagram", "@me", ref).id
+    clip_id = _approve_and_render(client, container, db, candidate_id)
+    body = {"target_id": str(target), "title": "t", "privacy": "private"}
+    r = client.post(f"/api/v1/clips/{clip_id}/publish", json=body, headers=AUTH)
+    assert r.status_code == 409 and "always public" in r.json()["detail"]
+    r = client.post(
+        f"/api/v1/clips/{clip_id}/publish", json={**body, "privacy": "public"}, headers=AUTH
+    )
+    assert r.status_code == 202
+    done = _svc(container, db).run(UUID(r.json()["id"]))
+    assert done is not None and done.status == "published"
+    listed = client.get(f"/api/v1/publications?clip_id={clip_id}", headers=AUTH).json()
+    assert listed[0]["platform"] == "instagram"
+    assert listed[0]["url"] == f"https://www.instagram.com/reel/{done.external_id}/"
+
+
 def test_autopublish_falls_back_to_the_intro_text_as_title(
     client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
 ) -> None:

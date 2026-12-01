@@ -26,7 +26,7 @@ class TargetOut(BaseModel):
 
 
 class PublishIn(BaseModel):
-    target_id: UUID | None = None  # default: the first enabled YouTube target
+    target_id: UUID | None = None  # default: the first enabled YouTube target, else any
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=5000)
     privacy: Literal["private", "unlisted", "public"] = "private"
@@ -58,15 +58,18 @@ class PublicationOut(BaseModel):
     stats: StatsOut | None
 
 
-def _url(platform: str, external_id: str | None) -> str | None:
+def _url(platform: str, external_id: str | None, recorded: str | None) -> str | None:
     if not external_id:
         return None
-    return f"https://youtu.be/{external_id}" if platform == "youtube" else None
+    if platform == "youtube":
+        return f"https://youtu.be/{external_id}"
+    return recorded  # e.g. the Instagram permalink captured at publish time
 
 
 def _outs(store: SqlPublishStore, pubs: list[PublicationRecord]) -> list[PublicationOut]:
     targets = {t.id: t for t in store.list_targets()}
     perf = store.latest_performance([p.id for p in pubs])
+    urls = store.published_urls([p.id for p in pubs if p.external_id])
     out = []
     for p in pubs:
         t = targets.get(p.target_id)
@@ -86,7 +89,7 @@ def _outs(store: SqlPublishStore, pubs: list[PublicationRecord]) -> list[Publica
                 scheduled_at=p.scheduled_at,
                 published_at=p.published_at,
                 external_id=p.external_id,
-                url=_url(platform, p.external_id),
+                url=_url(platform, p.external_id, urls.get(p.id)),
                 error=p.error,
                 stats=StatsOut(**s) if s else None,
             )
@@ -126,7 +129,9 @@ def publish_clip(
     store = SqlPublishStore(session, ws)
     target_id = body.target_id
     if target_id is None:
-        t = store.default_target("youtube")
+        t = store.default_target("youtube") or next(
+            (x for x in store.list_targets() if x.enabled and x.secret_ref), None
+        )
         if t is None:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,

@@ -48,4 +48,31 @@ uv run pytest && uv run ruff check . && uv run mypy clipforge apps && uv run lin
 4. Approve a clip in the UI, open **Publish** on its review screen, and post now or schedule.
    Uploads stay private until Google audits your API project.
 
+**Autopost** (own channel only): set `CLIPFORGE_ENABLE_AUTOPUBLISH=true` and give the source
+the *own channel* policy under Sources. Approving a clip then posts it (private) as soon as
+its final render finishes. The title is the AI judge's suggestion, else your intro text; a
+clip with neither waits for you to publish it by hand.
+
+## Publishing Instagram Reels (one-time setup)
+
+Uses Instagram's official API with Facebook Login: the only variant Meta documents for
+uploading a file from your computer. Free; posting to your own account needs no App Review.
+
+1. In the Instagram app, switch to a **Professional** account (Creator or Business) and link
+   it to a **Facebook Page** you admin (Settings → Accounts Center).
+2. At developers.facebook.com create an app (type **Business**), add the **Instagram** product
+   with *API setup with Facebook login*, and note the **App ID** and **App secret**
+   (App settings → Basic). You are the app's admin, so its Standard Access covers your account.
+3. In **Graph API Explorer**, pick your app, add the permissions `instagram_basic`,
+   `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`,
+   `pages_read_engagement`, then **Generate Access Token** and approve.
+4. Set `CLIPFORGE_SECRET_KEY` (see YouTube step 2) and `CLIPFORGE_ENABLE_INSTAGRAM_PUBLISH=true`
+   in `.env`, then restart: `docker compose up -d --force-recreate api worker scheduler`.
+5. `uv run clipforge publish connect-instagram --app-id <APP_ID>`. It asks for the app secret
+   and the Explorer token without showing them, swaps the token for a long-lived one, and
+   stores the Page's non-expiring token encrypted. The app secret is not stored.
+6. In **Publish**, choose *Instagram: @you*. Reels are always public; the title becomes the
+   caption's first line, followed by the description and credit. Instagram allows a limited
+   number of API posts per day (Meta's docs say 50-100).
+
 See `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/SAAS_READINESS.md`.

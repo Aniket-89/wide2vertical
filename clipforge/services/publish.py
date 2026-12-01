@@ -45,6 +45,7 @@ from clipforge.services.render import export_description
 log = structlog.get_logger(__name__)
 
 AUTOPUBLISH_POLICIES = frozenset({ClipPolicy.OWN_CHANNEL})  # owner decision 2026-11-21
+ALWAYS_PUBLIC = frozenset({"instagram"})  # no private/unlisted Reels
 TITLE_MAX = 100  # YouTube limits
 DESCRIPTION_MAX = 5000
 _ANGLES = re.compile(r"[<>]")  # YouTube rejects angle brackets in titles and descriptions
@@ -157,6 +158,9 @@ class PublishService:
             raise PublishRefused(f"publishing to {target.platform} is not enabled")
         if privacy not in PRIVACY:
             raise PublishRefused(f"privacy must be one of {', '.join(PRIVACY)}")
+        if target.platform in ALWAYS_PUBLIC and privacy != "public":
+            # never quietly post publicly something the reviewer asked to keep private
+            raise PublishRefused(f"{target.platform} posts are always public: choose Public")
 
         final_title = clean_title(title if title is not None else default_title(p))
         if not final_title:
