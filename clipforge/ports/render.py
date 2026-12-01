@@ -33,6 +33,15 @@ class SectionFetcher(Protocol):
     ) -> SectionFile: ...
 
 
+class FrameGrabber(Protocol):
+    def grab(
+        self, video: ResolvedVideo, times_s: Sequence[float], workdir: Path, max_height: int
+    ) -> dict[float, Path]:
+        """JPEG stills at the given VOD times, fetching as little of the video as possible.
+        Best effort: times that fail are left out; the rest are still returned."""
+        ...
+
+
 class FacecamDetector(Protocol):
     def analyze(self, video: Path, times_s: Sequence[float]) -> FrameFaces:
         """Detect faces in frames at the given file-relative times."""

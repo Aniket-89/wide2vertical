@@ -179,6 +179,10 @@ class HlsSegmentFetcher:
             time.sleep(self.backoff_s * (2**attempt))
         raise FetchFailed(f"download failed after retries: {type(last).__name__}: {last}")
 
+    def get_bytes(self, url: str, limit: int) -> bytes:
+        """Public wrapper (used by the HLS frame grabber): https-only, bounded, retried."""
+        return self._get(url, limit)
+
     def playlist_url(self, video: ResolvedVideo, max_height: int) -> str:
         h = int(max_height)
         args = [sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings", "-g",

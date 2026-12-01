@@ -97,6 +97,7 @@ export function createClient(
     /** Media needs the bearer header, which a video element's src cannot send: fetch a blob. */
     renderBlob: async (clipId: string, kind: "preview" | "final") =>
       (await raw(`/clips/${clipId}/download?kind=${kind}`)).blob(),
+    thumbnailBlob: async (candidateId: string) => (await raw(`/candidates/${candidateId}/thumbnail`)).blob(),
 
     listSources: () => json<Source[]>("/sources"),
     addSource: (s: Partial<Source>) => post<Source>("/sources", s),

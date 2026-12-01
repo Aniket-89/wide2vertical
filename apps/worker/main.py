@@ -77,11 +77,21 @@ def _analyze(payload: dict[str, Any]) -> None:
     with session_scope(commit_on_error=True) as session:
         res = get_container().analyze_pipeline(session, ws).analyze(video_id, profile)
     log.info("analyzed", candidates=len(res.candidates), chat=res.chat_status, signals=res.signals)
+    # thumbnails first (seconds), then auto-previews (minutes) at lower priority
+    get_container().queue.enqueue("thumbnails.make", payload, priority=Priority.NORMAL)
     n = get_container().settings.preview_top_n
     if n > 0:  # auto-previews of the best candidates so review can start right away
         get_container().queue.enqueue(
             "render.preview_top", {**payload, "n": n}, priority=Priority.LOW
         )
+
+
+@handler("thumbnails.make")
+def _thumbnails(payload: dict[str, Any]) -> None:
+    ws, video_id = _ids(payload)
+    with session_scope(commit_on_error=True) as session:
+        made = get_container().thumbnail_service(session, ws).make(video_id)
+    log.info("thumbnails_done", made=made)
 
 
 @handler("render.preview_top")

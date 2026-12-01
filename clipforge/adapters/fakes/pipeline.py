@@ -635,6 +635,31 @@ class FakeSectionFetcher:
         return SectionFile(p, start, end_s - start)
 
 
+class FakeFrameGrabber:
+    """Writes placeholder JPEGs; records requested times. ``skip`` times are left out
+    (a partial failure); ``fail`` raises like an unreachable stream."""
+
+    def __init__(self, fail: bool = False, skip: Sequence[float] = ()) -> None:
+        self.fail = fail
+        self.skip = set(skip)
+        self.calls: list[list[float]] = []
+
+    def grab(
+        self, video: ResolvedVideo, times_s: Sequence[float], workdir: Path, max_height: int
+    ) -> dict[float, Path]:
+        self.calls.append(list(times_s))
+        if self.fail:
+            raise FetchFailed("fake: stream unavailable")
+        out: dict[float, Path] = {}
+        for i, t in enumerate(times_s):
+            if t in self.skip:
+                continue
+            p = workdir / f"still{i:03d}.jpg"
+            p.write_bytes(b"\xff\xd8fake-jpeg\xff\xd9")
+            out[t] = p
+        return out
+
+
 class FakeFacecamDetector:
     def __init__(self, faces: FrameFaces | None = None) -> None:
         self.faces = faces or FrameFaces(1920, 1080, [[] for _ in range(8)])

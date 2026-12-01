@@ -26,6 +26,7 @@ from clipforge.adapters.judges.anthropic_judge import AnthropicJudge
 from clipforge.adapters.judges.null_judge import NullJudge
 from clipforge.adapters.judges.openai_compat_judge import OpenAICompatJudge
 from clipforge.adapters.media.facecam_opencv import OpenCvFacecamDetector
+from clipforge.adapters.media.frames import RoutingFrameGrabber
 from clipforge.adapters.media.sections import RoutingSectionFetcher
 from clipforge.adapters.misc import AllowAllQuota, SystemClock
 from clipforge.adapters.publishers.stubs import InstagramPublisher, TikTokPublisher
@@ -49,13 +50,14 @@ from clipforge.ports.infra import BlobStore, Clock, EventBus, JobQueue, QuotaSer
 from clipforge.ports.judge import LLMJudge
 from clipforge.ports.pipeline import MediaFetcher, PipelineError, SourceResolver, Transcriber
 from clipforge.ports.publish import Publisher, SecretBox
-from clipforge.ports.render import FacecamDetector, Renderer, SectionFetcher
+from clipforge.ports.render import FacecamDetector, FrameGrabber, Renderer, SectionFetcher
 from clipforge.services.analyze import AnalyzePipeline
 from clipforge.services.ingest import IngestPipeline
 from clipforge.services.judging import JudgeConfig
 from clipforge.services.publish import PublishConfig, PublishService
 from clipforge.services.render import RenderPipeline
 from clipforge.services.review import ReviewService
+from clipforge.services.thumbnails import ThumbnailService
 from clipforge.signals import default_signals
 
 log = structlog.get_logger(__name__)
@@ -84,6 +86,7 @@ class Container:
     sections: SectionFetcher | None = None  # None = real adapters (lazy)
     detector: FacecamDetector | None = None
     renderer: Renderer | None = None
+    frames: FrameGrabber | None = None  # None = real adapters (lazy)
     publishers: dict[str, Publisher] | None = None  # None = real adapters (lazy)
     secrets: SecretBox | None = None  # None = built from CLIPFORGE_SECRET_KEY when set
     _queue: JobQueue | None = field(default=None, repr=False)
@@ -124,6 +127,11 @@ class Container:
             blobs=self.blobs,
             events=self.events,
         )
+
+    def thumbnail_service(self, session: Session, workspace_id: WorkspaceId) -> ThumbnailService:
+        if self.frames is None:
+            self.frames = RoutingFrameGrabber()
+        return ThumbnailService(SqlPipelineStore(session, workspace_id), self.frames, self.blobs)
 
     def review_service(
         self, session: Session, workspace_id: WorkspaceId, actor_user_id: UUID | None = None

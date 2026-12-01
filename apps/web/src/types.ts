@@ -48,6 +48,7 @@ export interface Candidate {
   hook_text: string;
   judge: Record<string, unknown> | null;
   clip: ClipSummary | null;
+  thumbnail: boolean;
 }
 
 export interface Render {

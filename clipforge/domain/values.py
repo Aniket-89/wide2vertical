@@ -54,6 +54,7 @@ class Stage(StrEnum):
     JUDGE = "judge"
     RENDER = "render"
     PUBLISH = "publish"
+    THUMBNAILS = "thumbnails"
 
 
 @dataclass(frozen=True, slots=True)

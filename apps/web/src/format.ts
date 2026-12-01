@@ -92,11 +92,21 @@ export function stageTrack(stages: Stage[]): StageStep[] {
 
 /** Something is still happening, so the page should keep polling. */
 export function isBusy(stages: Stage[]): boolean {
-  if (stages.some((s) => s.status === "running" || s.status === "pending")) return true;
+  // thumbnails are cosmetic and run after the moments exist: they don't block review
+  const active = (s: Stage) => s.stage !== "thumbnails" && (s.status === "running" || s.status === "pending");
+  if (stages.some(active)) return true;
   const track = stageTrack(stages);
   const failed = track.some((s) => s.status === "failed");
   const done = track.find((s) => s.stage === "candidates")?.status === "succeeded";
   return !failed && !done;
+}
+
+/** Thumbnails may still arrive: some moment lacks one and the thumbnail job hasn't finished
+ *  (no job row yet = queued). Callers cap how long they poll on this, for old videos. */
+export function thumbsPending(stages: Stage[], cands: Candidate[]): boolean {
+  if (!cands.some((c) => !c.thumbnail)) return false;
+  const job = [...stages].reverse().find((s) => s.stage === "thumbnails");
+  return !job || job.status === "running" || job.status === "pending";
 }
 
 export function profileLabel(p: ScoringProfile): string {

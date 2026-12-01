@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createClient, errorMessage } from "./api";
-import { duration, isBusy, latestProfiles, MAX_CLIP_S, MIN_CLIP_S, nudge, signalValues, stageTrack, timecode } from "./format";
+import { duration, isBusy, latestProfiles, MAX_CLIP_S, MIN_CLIP_S, nudge, signalValues, stageTrack, thumbsPending, timecode } from "./format";
 import { diffDraft } from "./pages/Review";
-import type { ScoringProfile, Stage } from "./types";
+import type { Candidate, ScoringProfile, Stage } from "./types";
 
 const stage = (name: string, status: string, error: string | null = null): Stage => ({
   stage: name, status, attempts: 1, error, started_at: null, finished_at: null,
@@ -56,6 +56,16 @@ describe("signals and stages", () => {
     expect(isBusy([stage("fetch", "succeeded")])).toBe(true);
     expect(isBusy([stage("fetch", "failed", "boom")])).toBe(false);
     expect(isBusy([stage("fetch", "succeeded"), stage("candidates", "succeeded")])).toBe(false);
+  });
+  it("doesn't count thumbnails as busy, but waits for them separately", () => {
+    const done = [stage("fetch", "succeeded"), stage("candidates", "succeeded")];
+    const c = (thumbnail: boolean) => ({ thumbnail }) as Candidate;
+    expect(isBusy([...done, stage("thumbnails", "running")])).toBe(false);
+    expect(thumbsPending(done, [c(true), c(false)])).toBe(true); // job queued, no row yet
+    expect(thumbsPending([...done, stage("thumbnails", "running")], [c(false)])).toBe(true);
+    expect(thumbsPending([...done, stage("thumbnails", "failed")], [c(false)])).toBe(false);
+    expect(thumbsPending([...done, stage("thumbnails", "succeeded")], [c(false)])).toBe(false); // partial
+    expect(thumbsPending(done, [c(true)])).toBe(false);
   });
   it("lists the newest version of each profile, default first", () => {
     const p = (name: string, version: number, is_default = false) =>

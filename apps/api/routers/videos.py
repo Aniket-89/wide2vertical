@@ -18,6 +18,7 @@ from clipforge.infra.db.repositories import ScoringProfileRepo, VideoRepo
 from clipforge.ports.infra import Priority
 from clipforge.ports.pipeline import PipelineError, UnsupportedUrl
 from clipforge.services.ingest import SourceNotAllowed
+from clipforge.services.thumbnails import thumb_key, thumb_time
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -167,6 +168,7 @@ class CandidateOut(BaseModel):
     hook_text: str
     judge: dict[str, Any] | None
     clip: ClipSummary | None
+    thumbnail: bool  # GET /candidates/{id}/thumbnail has an image
 
 
 @router.get("/{video_id}/candidates", response_model=list[CandidateOut])
@@ -174,6 +176,7 @@ def list_video_candidates(
     video_id: UUID,
     principal: PrincipalDep,
     session: SessionDep,
+    container: ContainerDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[dict[str, Any]]:
     """Ranked candidates (best first) with per-signal components, the LLM judge's verdict
@@ -199,6 +202,9 @@ def list_video_candidates(
             "hook_text": c.hook_text,
             "judge": c.judge,
             "clip": clips.get(c.id),
+            "thumbnail": container.blobs.exists(
+                thumb_key(ws, video_id, thumb_time(c.start_s, c.end_s, c.components))
+            ),
         }
         for c in rows
     ]

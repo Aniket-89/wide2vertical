@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { ErrorLine, SignalStrip, StageBar, StatusChip, TimeRange } from "../components/bits";
-import { duration, isBusy, latestProfiles, profileLabel } from "../format";
+import { ErrorLine, SignalStrip, StageBar, StatusChip, Thumb, TimeRange } from "../components/bits";
+import { duration, isBusy, latestProfiles, profileLabel, thumbsPending, timecode } from "../format";
 import { useAction, useLoad } from "../hooks";
 import type { Candidate, ReviewStatus } from "../types";
 
 type Filter = ReviewStatus | "all";
+const THUMB_POLL_MS = 3 * 60_000;
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "pending", label: "To review" },
   { key: "approved", label: "Approved" },
@@ -26,15 +27,25 @@ function renderNote(c: Candidate): string {
 }
 
 export function VideoDetailPage({ videoId }: { videoId: string }) {
+  // Thumbnails arrive a little after the moments; poll for them, but not forever (videos
+  // analysed before thumbnails existed never get a job until they're re-scored).
+  const [openedAt] = useState(() => Date.now());
+  const thumbWindow = () => Date.now() - openedAt < THUMB_POLL_MS;
+  const [thumbsWaiting, setThumbsWaiting] = useState(false);
   const video = useLoad(() => api.getVideo(videoId), [videoId], {
     pollMs: 4000,
-    poll: (v) => isBusy(v.stages),
+    poll: (v) => isBusy(v.stages) || (thumbsWaiting && thumbWindow()),
   });
   const busy = video.data ? isBusy(video.data.stages) : true;
   const cands = useLoad(() => api.candidates(videoId), [videoId], {
     pollMs: 5000,
-    poll: (cs) => busy || cs.some((c) => c.clip && (c.clip.preview === "running" || c.clip.final === "running")),
+    poll: (cs) =>
+      busy ||
+      cs.some((c) => c.clip && (c.clip.preview === "running" || c.clip.final === "running")) ||
+      (thumbsPending(video.data?.stages ?? [], cs) && thumbWindow()),
   });
+  const waiting = !busy && thumbsPending(video.data?.stages ?? [], cands.data ?? []);
+  useEffect(() => setThumbsWaiting(waiting), [waiting]);
   const profiles = useLoad(() => api.listProfiles(), []);
   const reloadCands = cands.reload;
   useEffect(() => {
@@ -117,20 +128,24 @@ export function VideoDetailPage({ videoId }: { videoId: string }) {
               : "No moments here."}
         </p>
       )}
-      <ol className="rows">
+      <ol className="cards">
         {shown.map((c) => (
           <li key={c.id}>
-            <a className="row moment" href={`#/videos/${videoId}/c/${c.id}`}>
-              <span className="rank" aria-label={`Rank ${c.rank}`}>{c.rank}</span>
-              <span className="row-main">
+            <a className="card moment" href={`#/videos/${videoId}/c/${c.id}`}>
+              <span className="card-media">
+                <Thumb candidateId={c.id} ready={c.thumbnail} label={`Moment ${c.rank} at ${timecode(c.start_s)}`} />
+                <span className="rank" aria-label={`Rank ${c.rank}`}>{c.rank}</span>
+                <span className="card-len mono">{Math.round(c.end_s - c.start_s)} s</span>
+              </span>
+              <span className="card-body">
                 <span className="row-title">{c.title_suggestions[0] ?? c.reason}</span>
                 <span className="row-meta">
                   <TimeRange start={c.start_s} end={c.end_s} />
                   {renderNote(c) && <span>{renderNote(c)}</span>}
+                  {filter === "all" && <StatusChip status={c.status} />}
                 </span>
               </span>
               <SignalStrip candidate={c} />
-              {filter === "all" && <StatusChip status={c.status} />}
             </a>
           </li>
         ))}

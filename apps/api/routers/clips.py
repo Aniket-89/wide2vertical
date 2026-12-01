@@ -19,6 +19,7 @@ from clipforge.ports.render import ClipRecord, RenderRecord
 from clipforge.services._common import SourceNotAllowed
 from clipforge.services.render import export_description
 from clipforge.services.review import ReviewInvalid, reused_content_warnings
+from clipforge.services.thumbnails import thumb_key, thumb_time
 
 router = APIRouter(tags=["review"])
 
@@ -204,6 +205,24 @@ def render_clip(
             raise HTTPException(status.HTTP_409_CONFLICT, "final renders need an approved clip")
     _enqueue_render(container, principal.workspace_id, clip.id, body.kind, body.force)
     return _clip_out(store, clip)
+
+
+@router.get("/candidates/{candidate_id}/thumbnail")
+def candidate_thumbnail(
+    candidate_id: UUID, principal: PrincipalDep, session: SessionDep, container: ContainerDep
+) -> FileResponse:
+    cand = SqlRenderStore(session, principal.workspace_id).get_candidate(candidate_id)
+    if cand is None:  # workspace-scoped lookup
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "candidate not found")
+    t = thumb_time(cand.start_s, cand.end_s, cand.components)
+    key = thumb_key(principal.workspace_id, cand.video_id, t)
+    if not container.blobs.exists(key):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no thumbnail yet")
+    with container.blobs.open_local(key) as path:
+        # keyed by VOD time, so the bytes never change: let the browser keep them
+        return FileResponse(
+            path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
+        )
 
 
 @router.get("/clips/{clip_id}/download")

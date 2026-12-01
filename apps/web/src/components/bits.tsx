@@ -70,6 +70,34 @@ export function ErrorLine({ message }: { message: string | null | undefined }) {
   return message ? <p className="error" role="alert">{message}</p> : null;
 }
 
+/** A moment's still (16:9). Fetched as a blob for the bearer token; a placeholder until
+ *  the worker has made it, or if it never could. */
+export function Thumb({ candidateId, ready, label }: { candidateId: string; ready: boolean; label: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    let objectUrl: string | null = null;
+    api
+      .thumbnailBlob(candidateId)
+      .then((blob) => {
+        if (gone) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => undefined); // keep the placeholder
+    return () => {
+      gone = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [candidateId, ready]);
+  return url ? (
+    <img className="thumb" src={url} alt={label} loading="lazy" decoding="async" />
+  ) : (
+    <span className="thumb thumb-empty" aria-hidden="true" />
+  );
+}
+
 /** Plays a render. The download needs the bearer token, so it's fetched as a blob. */
 export function ClipPlayer({ clipId, kind, version }: { clipId: string; kind: "preview" | "final"; version: string }) {
   const [url, setUrl] = useState<string | null>(null);
