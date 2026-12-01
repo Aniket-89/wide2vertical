@@ -188,3 +188,22 @@ def test_autopublish_only_for_own_channel_and_only_when_enabled(
     SourceAdmin(db, WS).update(src.id, clip_policy=ClipPolicy.OWN_CHANNEL)
     p = _svc(container, db, autopublish=True).maybe_autopublish(clip_id)
     assert p is not None and p.title == "Auto title" and p.privacy == "private"
+
+
+def test_autopublish_falls_back_to_the_intro_text_as_title(
+    client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
+) -> None:
+    _connect(db, container)
+    src = db.scalars(select(m.Source)).one()
+    SourceAdmin(db, WS).update(src.id, clip_policy=ClipPolicy.OWN_CHANNEL)
+    clip_id = _approve_and_render(client, container, db, candidate_id)
+    # judge off, no intro: nothing to call it, so it's left for a human
+    assert _svc(container, db, autopublish=True).maybe_autopublish(clip_id) is None
+    client.patch(
+        f"/api/v1/candidates/{candidate_id}",
+        json={"commentary_text": "He did <not> see that coming"},
+        headers=AUTH,
+    )
+    container.render_pipeline(db, WS).render(clip_id, "final")  # the edit re-renders
+    p = _svc(container, db, autopublish=True).maybe_autopublish(clip_id)
+    assert p is not None and p.title == "He did not see that coming"

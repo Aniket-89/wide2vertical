@@ -82,6 +82,14 @@ def clean_description(description: str, credit: str) -> str:
     return body[: DESCRIPTION_MAX - len(suffix)].rstrip() + suffix
 
 
+def default_title(p: Publishable) -> str:
+    """The AI judge's suggestion, else the reviewer's intro text (owner decision 2026-12-01:
+    lets autopublish work with the judge off). Empty = a human has to write one."""
+    if p.candidate.title_suggestions:
+        return p.candidate.title_suggestions[0]
+    return p.clip.commentary_text
+
+
 class PublishService:
     def __init__(
         self,
@@ -150,8 +158,7 @@ class PublishService:
         if privacy not in PRIVACY:
             raise PublishRefused(f"privacy must be one of {', '.join(PRIVACY)}")
 
-        suggested = p.candidate.title_suggestions[0] if p.candidate.title_suggestions else ""
-        final_title = clean_title(title if title is not None else suggested)
+        final_title = clean_title(title if title is not None else default_title(p))
         if not final_title:
             raise PublishRefused("give the post a title")
         body = (
