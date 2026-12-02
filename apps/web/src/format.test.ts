@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createClient, errorMessage } from "./api";
 import { duration, isBusy, latestProfiles, MAX_CLIP_S, MIN_CLIP_S, nudge, signalValues, stageTrack, thumbsPending, timecode } from "./format";
+import { taggedTitle } from "./components/publish";
 import { diffDraft } from "./pages/Review";
 import type { Candidate, ScoringProfile, Stage } from "./types";
 
@@ -113,5 +114,14 @@ describe("publishing helpers", () => {
     expect(iso.endsWith("Z")).toBe(true);
     expect(isActive({ status: "uploading" } as never)).toBe(true);
     expect(isActive({ status: "scheduled" } as never)).toBe(false);
+  });
+});
+
+describe("taggedTitle", () => {
+  it("puts the source's tag first, once, like the server", () => {
+    expect(taggedTitle("Huge play", "@FoltynFamily")).toBe("@FoltynFamily Huge play");
+    expect(taggedTitle("Huge play @foltynfamily", "@FoltynFamily")).toBe("Huge play @foltynfamily");
+    expect(taggedTitle("Huge play", undefined)).toBe("Huge play");
+    expect(taggedTitle("x".repeat(100), "@realfoltyn")).toHaveLength(100);
   });
 });

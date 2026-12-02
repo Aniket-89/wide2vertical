@@ -26,7 +26,7 @@ import structlog
 
 from clipforge.domain.values import BlobKey, ClipPolicy, Stage
 from clipforge.ports.infra import BlobStore, Clock
-from clipforge.ports.pipeline import PipelineError, SourceRecord
+from clipforge.ports.pipeline import PipelineError, SourceRecord, VideoRecord
 from clipforge.ports.publish import (
     PRIVACY,
     PublicationRecord,
@@ -63,6 +63,7 @@ class Publishable:
     candidate: CandidateRecord
     source: SourceRecord
     final: RenderRecord
+    video: VideoRecord
 
 
 def clean_title(title: str) -> str:
@@ -84,11 +85,23 @@ def clean_description(description: str, credit: str) -> str:
 
 
 def default_title(p: Publishable) -> str:
-    """The AI judge's suggestion, else the reviewer's intro text (owner decision 2026-12-01:
-    lets autopublish work with the judge off). Empty = a human has to write one."""
+    """The video's shared post title (owner decision 2026-12-02: every clip from one video
+    gets the same title), else the AI judge's suggestion, else the reviewer's intro text
+    (2026-12-01: lets autopublish work with the judge off). Empty = a human writes one."""
+    if p.video.post_title.strip():
+        return p.video.post_title
     if p.candidate.title_suggestions:
         return p.candidate.title_suggestions[0]
     return p.clip.commentary_text
+
+
+def tagged_title(title: str, tag: str) -> str:
+    """Put the source's required tag (e.g. "@FoltynFamily") at the start of the title, unless
+    the title already mentions it. Trimming cuts the end of the title, never the tag."""
+    tag = " ".join(tag.split())
+    if not tag or tag.casefold() in title.casefold():
+        return clean_title(title)
+    return clean_title(f"{tag} {title}")
 
 
 class PublishService:
@@ -134,7 +147,7 @@ class PublishService:
         final = self.store.latest_render(clip.id, "final")
         if final is None or not final.blob_key:
             raise PublishRefused("the final render isn't ready yet")
-        return Publishable(clip, cand, src, final)
+        return Publishable(clip, cand, src, final, video)
 
     # ------------------------------------------------------------ schedule
     def schedule(
@@ -165,6 +178,7 @@ class PublishService:
         final_title = clean_title(title if title is not None else default_title(p))
         if not final_title:
             raise PublishRefused("give the post a title")
+        final_title = tagged_title(final_title, p.source.post_tags.get(target.platform, ""))
         body = (
             description
             if description is not None

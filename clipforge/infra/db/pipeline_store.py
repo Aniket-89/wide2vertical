@@ -48,6 +48,7 @@ def _source_record(s: m.Source) -> SourceRecord:
         clip_policy=ClipPolicy(s.clip_policy),
         status=SourceStatus(s.status),
         required_credit_text=s.required_credit_text,
+        post_tags=dict(s.post_tags or {}),
     )
 
 
@@ -63,6 +64,7 @@ def _video_record(v: m.Video) -> VideoRecord:
         duration_s=v.duration_s,
         channel_handle=v.channel_handle,
         channel_id=v.channel_id,
+        post_title=v.post_title or "",
     )
 
 

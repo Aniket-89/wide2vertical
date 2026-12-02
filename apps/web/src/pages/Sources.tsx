@@ -7,15 +7,36 @@ import type { Source } from "../types";
 
 const EMPTY = { platform: "twitch", channel_handle: "", clip_policy: "campaign", required_credit_text: "", policy_url: "", notes: "" };
 
+const TAG_PLATFORMS: [string, string][] = [["youtube", "YouTube"], ["instagram", "Instagram"], ["tiktok", "TikTok"]];
+
+/** The @tag a campaign requires at the start of every post title, per platform. */
+function TagFields({ tags, onChange }: { tags: Record<string, string>; onChange: (t: Record<string, string>) => void }) {
+  return (
+    <fieldset className="field">
+      <span>Tag at the start of every post title <span className="muted">(optional)</span></span>
+      <div className="field-pair">
+        {TAG_PLATFORMS.map(([key, label]) => (
+          <label key={key} className="field">
+            <span className="muted">{label}</span>
+            <input value={tags[key] ?? ""} placeholder="@handle" autoCapitalize="none"
+              onChange={(e) => onChange({ ...tags, [key]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [credit, setCredit] = useState(s.required_credit_text);
   const [policy, setPolicy] = useState(s.clip_policy);
+  const [tags, setTags] = useState<Record<string, string>>(s.post_tags ?? {});
   const act = useAction();
   const retired = s.status === "retired";
 
   async function save() {
-    if (await act.run(() => api.updateSource(s.id, { required_credit_text: credit, clip_policy: policy }))) onChanged();
+    if (await act.run(() => api.updateSource(s.id, { required_credit_text: credit, clip_policy: policy, post_tags: tags }))) onChanged();
   }
   async function retire() {
     const reason = window.prompt(
@@ -56,6 +77,7 @@ function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
                 <span>Credit line added to every clip</span>
                 <input value={credit} onChange={(e) => setCredit(e.target.value)} placeholder="Clip: twitch.tv/name" />
               </label>
+              <TagFields tags={tags} onChange={setTags} />
               {s.policy_url && <p><a href={s.policy_url} target="_blank" rel="noreferrer noopener">Policy page</a></p>}
               <div className="add-row">
                 <button type="button" onClick={save} disabled={act.busy}>Save</button>
@@ -73,13 +95,15 @@ function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
 export function SourcesPage() {
   const sources = useLoad(() => api.listSources(), []);
   const [form, setForm] = useState(EMPTY);
+  const [tags, setTags] = useState<Record<string, string>>({});
   const add = useAction();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const s = await add.run(() => api.addSource({ ...form, policy_url: form.policy_url || null }));
+    const s = await add.run(() => api.addSource({ ...form, policy_url: form.policy_url || null, post_tags: tags }));
     if (s) {
       setForm(EMPTY);
+      setTags({});
       await sources.reload();
     }
   }
@@ -125,6 +149,7 @@ export function SourcesPage() {
           <span>Credit line</span>
           <input value={form.required_credit_text} onChange={set("required_credit_text")} placeholder="Clip: twitch.tv/streamer" />
         </label>
+        <TagFields tags={tags} onChange={setTags} />
         <label className="field">
           <span>Link to the policy or permission</span>
           <input type="url" value={form.policy_url} onChange={set("policy_url")} placeholder="https://" />

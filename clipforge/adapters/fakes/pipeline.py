@@ -186,8 +186,11 @@ class InMemoryPipelineStore:
         status: SourceStatus = SourceStatus.ACTIVE,
         credit: str = "",
         channel_id: str | None = None,
+        post_tags: dict[str, str] | None = None,
     ) -> SourceRecord:
-        rec = SourceRecord(new_id(), platform, normalise_handle(handle), policy, status, credit)
+        rec = SourceRecord(
+            new_id(), platform, normalise_handle(handle), policy, status, credit, post_tags or {}
+        )
         self.sources.append(_Source(rec, channel_id))
         return rec
 

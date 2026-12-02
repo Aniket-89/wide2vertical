@@ -6,6 +6,7 @@ export interface Video {
   platform: string;
   external_id: string;
   title: string;
+  post_title: string; // shared by every clip from this video
   duration_s: number | null;
   status: string;
   override_used: boolean;
@@ -25,6 +26,7 @@ export interface Stage {
 
 export interface VideoDetail extends Video {
   stages: Stage[];
+  post_tags: Record<string, string>; // the source's @tag per platform
 }
 
 export interface ClipSummary {
@@ -105,6 +107,7 @@ export interface Source {
   policy_url: string | null;
   required_credit_text: string;
   notes: string;
+  post_tags: Record<string, string>;
   status: string;
   retired_at: string | null;
   created_at: string;

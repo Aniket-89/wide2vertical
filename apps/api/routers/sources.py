@@ -25,6 +25,7 @@ class SourceIn(BaseModel):
     required_credit_text: str = ""
     notes: str = ""
     channel_id: str | None = None
+    post_tags: dict[str, str] = Field(default_factory=dict)
 
 
 class SourcePatch(BaseModel):
@@ -33,6 +34,7 @@ class SourcePatch(BaseModel):
     required_credit_text: str | None = None
     notes: str | None = None
     channel_id: str | None = None
+    post_tags: dict[str, str] | None = None  # platform -> @handle put at the start of titles
 
 
 class SourceOut(BaseModel):
@@ -44,6 +46,7 @@ class SourceOut(BaseModel):
     policy_url: str | None
     required_credit_text: str
     notes: str
+    post_tags: dict[str, str]
     status: str
     retired_at: datetime | None
     created_at: datetime
@@ -95,6 +98,8 @@ def update_source(
         s = admin.update(source_id, **body.model_dump(exclude_unset=True))
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "source not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return _out(s)
 
 

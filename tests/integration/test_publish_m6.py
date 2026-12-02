@@ -230,3 +230,31 @@ def test_autopublish_falls_back_to_the_intro_text_as_title(
     container.render_pipeline(db, WS).render(clip_id, "final")  # the edit re-renders
     p = _svc(container, db, autopublish=True).maybe_autopublish(clip_id)
     assert p is not None and p.title == "He did not see that coming"
+
+
+def test_shared_video_title_gets_the_sources_tag_per_platform(
+    client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
+) -> None:
+    _connect(db, container)
+    src_id = client.get("/api/v1/sources", headers=AUTH).json()[0]["id"]
+    tags = {"youtube": "FoltynFamily", "instagram": " @realfoltyn "}
+    r = client.patch(f"/api/v1/sources/{src_id}", json={"post_tags": tags}, headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["post_tags"] == {"youtube": "@FoltynFamily", "instagram": "@realfoltyn"}
+    bad = client.patch(
+        f"/api/v1/sources/{src_id}", json={"post_tags": {"youtube": "two words"}}, headers=AUTH
+    )
+    assert bad.status_code == 422
+
+    clip_id = _approve_and_render(client, container, db, candidate_id)
+    video_id = client.get(f"/api/v1/clips/{clip_id}", headers=AUTH).json()["video_id"]
+    r = client.patch(
+        f"/api/v1/videos/{video_id}", json={"post_title": "  Foltyn  finds a  bug "}, headers=AUTH
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["post_title"] == "Foltyn finds a bug"
+    assert r.json()["post_tags"]["youtube"] == "@FoltynFamily"
+
+    # no title given: the video's shared title, with the YouTube tag first
+    out = client.post(f"/api/v1/clips/{clip_id}/publish", json={}, headers=AUTH).json()
+    assert out["title"] == "@FoltynFamily Foltyn finds a bug"

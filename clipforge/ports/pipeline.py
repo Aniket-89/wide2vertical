@@ -4,7 +4,7 @@ services need. Services see only these Protocols and the dataclasses below.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -115,6 +115,7 @@ class SourceRecord:
     clip_policy: ClipPolicy
     status: SourceStatus
     required_credit_text: str
+    post_tags: Mapping[str, str] = field(default_factory=dict)  # platform -> "@handle"
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +130,7 @@ class VideoRecord:
     duration_s: float | None
     channel_handle: str | None = None
     channel_id: str | None = None
+    post_title: str = ""  # shared by every clip from this video
 
 
 @dataclass(frozen=True, slots=True)

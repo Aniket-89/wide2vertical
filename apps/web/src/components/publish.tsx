@@ -49,14 +49,34 @@ export function PublicationRow({ p, onChanged }: { p: Publication; onChanged: ()
   );
 }
 
-/** On the review screen for an approved clip with a final render. */
-export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTitle: string }) {
+/** The title the server will post: the source's tag first, unless the title already has it.
+ * Mirrors clipforge.services.publish.tagged_title. */
+export function taggedTitle(title: string, tag: string | undefined): string {
+  const t = (tag ?? "").trim();
+  if (!t || title.toLowerCase().includes(t.toLowerCase())) return title.trim();
+  return `${t} ${title.trim()}`.slice(0, 100).trimEnd();
+}
+
+/** On the review screen for an approved clip with a final render. The title defaults to the
+ * video's shared title; "Use AI title" swaps in the judge's suggestion for this clip only. */
+export function PublishPanel({ clip, sharedTitle, aiTitle, postTags }: {
+  clip: Clip;
+  sharedTitle: string;
+  aiTitle: string;
+  postTags: Record<string, string>;
+}) {
   const targets = useLoad(() => api.listTargets(), []);
   const pubs = useLoad(() => api.listPublications(clip.id), [clip.id], {
     pollMs: 4000,
     poll: (ps) => ps.some(isActive),
   });
-  const [title, setTitle] = useState(suggestedTitle);
+  const baseTitle = sharedTitle || aiTitle || clip.commentary_text;
+  const [useAi, setUseAi] = useState(false);
+  const [title, setTitle] = useState(baseTitle);
+  function toggleAi(on: boolean) {
+    setUseAi(on);
+    setTitle(on ? aiTitle : baseTitle);
+  }
   const [description, setDescription] = useState(clip.export_description);
   const [privacy, setPrivacy] = useState<Privacy>("private");
   const [mode, setMode] = useState<"now" | "later">("now");
@@ -66,6 +86,8 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
   const hasFinal = clip.renders.some((r) => r.kind === "final");
   const usable = (targets.data ?? []).filter((t) => t.enabled && t.connected);
   const target = usable.find((t) => t.id === targetId) ?? usable[0];
+  const tag = target ? postTags[target.platform] : undefined;
+  const posted = taggedTitle(title, tag);
   const alwaysPublic = target?.platform === "instagram"; // Reels have no private/unlisted
   const shownPrivacy: Privacy = alwaysPublic ? "public" : privacy;
 
@@ -110,9 +132,18 @@ export function PublishPanel({ clip, suggestedTitle }: { clip: Clip; suggestedTi
             </label>
           )}
           <label className="field">
-            <span>Title <span className="muted">({title.length}/100)</span></span>
+            <span>Title <span className="muted">({posted.length}/100)</span></span>
             <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} required />
           </label>
+          {aiTitle && aiTitle !== baseTitle && (
+            <label className="check">
+              <input type="checkbox" checked={useAi} onChange={(e) => toggleAi(e.target.checked)} />
+              <span>Use AI title for this clip <span className="muted">({aiTitle})</span></span>
+            </label>
+          )}
+          {posted !== title.trim() && (
+            <p className="muted">Posts as: <strong>{posted}</strong></p>
+          )}
           <label className="field">
             <span>Description <span className="muted">(the credit line is always kept)</span></span>
             <textarea rows={4} value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} />

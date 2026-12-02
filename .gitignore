@@ -12,3 +12,6 @@ node_modules/
 dist/
 .playwright-mcp/
 *.tsbuildinfo
+
+# Google OAuth client files (secrets)
+client_secret*.json

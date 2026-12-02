@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ErrorLine, SignalStrip, StageBar, StatusChip, Thumb, TimeRange } from "../components/bits";
 import { duration, isBusy, latestProfiles, profileLabel, thumbsPending, timecode } from "../format";
 import { useAction, useLoad } from "../hooks";
-import type { Candidate, ReviewStatus } from "../types";
+import type { Candidate, ReviewStatus, VideoDetail as VideoDetailT } from "../types";
 
 type Filter = ReviewStatus | "all";
 const THUMB_POLL_MS = 3 * 60_000;
@@ -24,6 +24,37 @@ function renderNote(c: Candidate): string {
   if (s.preview === "running") return "Rendering preview…";
   if (s.preview === "failed") return "Preview failed";
   return "";
+}
+
+/** One title for every clip from this video; the source's @tags are added per platform. */
+function PostTitleBox({ video, onSaved }: { video: VideoDetailT; onSaved: () => void }) {
+  const [title, setTitle] = useState(video.post_title);
+  const act = useAction();
+  const tags = Object.entries(video.post_tags);
+  const dirty = title.trim() !== video.post_title;
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (await act.run(() => api.setPostTitle(video.id, title))) onSaved();
+  }
+  return (
+    <form className="panel form" onSubmit={save}>
+      <label className="field">
+        <span>Post title for every clip from this video <span className="muted">({title.length}/100)</span></span>
+        <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)}
+          placeholder="Leave blank to use each clip's AI title or intro text" />
+      </label>
+      {tags.length > 0 && (
+        <p className="muted">
+          Added at the start automatically: {tags.map(([p, t]) => `${t} on ${p === "youtube" ? "YouTube" : p === "instagram" ? "Instagram" : p}`).join(", ")}.
+        </p>
+      )}
+      <div className="add-row">
+        <button type="submit" disabled={!dirty || act.busy}>{act.busy ? "Saving…" : "Save title"}</button>
+        {!dirty && video.post_title && <span className="muted">Saved</span>}
+      </div>
+      <ErrorLine message={act.error} />
+    </form>
+  );
 }
 
 export function VideoDetailPage({ videoId }: { videoId: string }) {
@@ -86,6 +117,8 @@ export function VideoDetailPage({ videoId }: { videoId: string }) {
           <StageBar stages={v.stages} />
         </header>
       )}
+
+      {v && <PostTitleBox video={v} onSaved={() => void video.reload()} />}
 
       {v && !busy && (
         <details className="panel">

@@ -27,7 +27,25 @@ EDITABLE = {
     "notes",
     "channel_id",
     "crop_override",
+    "post_tags",
 }
+POST_TAG_PLATFORMS = frozenset({"youtube", "instagram", "tiktok"})
+
+
+def normalise_post_tags(tags: dict[str, str] | None) -> dict[str, str]:
+    """{"youtube": "FoltynFamily "} -> {"youtube": "@FoltynFamily"}; blanks dropped."""
+    out: dict[str, str] = {}
+    for platform, raw in (tags or {}).items():
+        if platform not in POST_TAG_PLATFORMS:
+            raise ValueError(f"post tags are for {', '.join(sorted(POST_TAG_PLATFORMS))}")
+        tag = str(raw).strip()
+        if not tag:
+            continue
+        tag = tag if tag.startswith("@") else f"@{tag}"
+        if len(tag) > 60 or any(c.isspace() for c in tag):
+            raise ValueError(f"{platform} tag should be one @handle, like @name")
+        out[platform] = tag
+    return out
 
 
 class SourceAdmin:
@@ -53,6 +71,8 @@ class SourceAdmin:
         bad = set(fields) - EDITABLE
         if bad:
             raise ValueError(f"unknown fields: {sorted(bad)}")
+        if "post_tags" in fields:
+            fields["post_tags"] = normalise_post_tags(fields["post_tags"])
         src = self.repo.add(
             m.Source(
                 workspace_id=self.workspace_id,
@@ -95,6 +115,8 @@ class SourceAdmin:
             raise ValueError(f"unknown fields: {sorted(bad)}")
         if "clip_policy" in fields:
             fields["clip_policy"] = ClipPolicy(fields["clip_policy"]).value
+        if "post_tags" in fields:
+            fields["post_tags"] = normalise_post_tags(fields["post_tags"])
         changes = {k: v for k, v in fields.items() if getattr(src, k) != v}
         for k, v in changes.items():
             setattr(src, k, v)

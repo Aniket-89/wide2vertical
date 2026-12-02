@@ -77,8 +77,8 @@ button.reject { color: var(--reject); border-color: color-mix(in srgb, var(--rej
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 0.75rem; }
 .add-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }
 .add-row select { flex: 1; min-width: 10rem; }
-.override { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.6rem 0; font-size: 0.92rem; }
-.override input { margin-top: 0.25rem; width: 1.15rem; height: 1.15rem; flex: none; }
+.override, .check { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.6rem 0; font-size: 0.92rem; }
+.override input, .check input { margin-top: 0.25rem; width: 1.15rem; height: 1.15rem; flex: none; }
 .error, .error-text { color: var(--reject); }
 .error { font-size: 0.92rem; }
 .warn { background: var(--warn-bg); border-left: 3px solid var(--audio); padding: 0.5rem 0.7rem; border-radius: var(--radius-s); font-size: 0.92rem; }
@@ -231,3 +231,4 @@ code { overflow-wrap: anywhere; font-size: 0.9em; background: #fff; border: 1px 
 .topbar { gap: 0.5rem; padding-left: 0.75rem; padding-right: 0.5rem; }
 .topbar nav { gap: 0; min-width: 0; overflow-x: auto; }
 .topbar nav a { padding: 0.6rem 0.5rem; font-size: 0.95rem; white-space: nowrap; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }

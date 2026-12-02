@@ -116,6 +116,9 @@ class Source(WorkspaceScoped, SoftDelete, Base):
     status: Mapped[str] = mapped_column(String(20), default=SourceStatus.ACTIVE.value)
     retired_at: Mapped[datetime | None] = mapped_column(TS)
     crop_override: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Per-platform tag put at the start of every post title, e.g. {"youtube": "@FoltynFamily"}
+    # (campaign rules often require it). Owner decision 2026-12-02.
+    post_tags: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default="{}")
     __table_args__ = (
         UniqueConstraint("workspace_id", "platform", "channel_handle"),
         CheckConstraint(_in("clip_policy", [p.value for p in ClipPolicy]), name="clip_policy"),
@@ -162,6 +165,8 @@ class Video(WorkspaceScoped, SoftDelete, Base):
     channel_handle: Mapped[str | None] = mapped_column(String(200), index=True)
     channel_id: Mapped[str | None] = mapped_column(String(200))
     title: Mapped[str] = mapped_column(Text, default="")
+    # Post title shared by every clip from this video (owner decision 2026-12-02)
+    post_title: Mapped[str] = mapped_column(Text, default="", server_default="")
     duration_s: Mapped[float | None] = mapped_column(Float)
     recorded_at: Mapped[datetime | None] = mapped_column(TS)
     override_used: Mapped[bool] = mapped_column(Boolean, default=False)

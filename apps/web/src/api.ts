@@ -82,6 +82,8 @@ export function createClient(
 
     listVideos: () => json<Video[]>("/videos"),
     getVideo: (id: string) => json<VideoDetail>(`/videos/${id}`),
+    setPostTitle: (id: string, postTitle: string) =>
+      patch<VideoDetail>(`/videos/${id}`, { post_title: postTitle }),
     addVideo: (url: string, override: boolean, scoringProfileId: string | null) =>
       post<Video>("/videos", { url, override, scoring_profile_id: scoringProfileId }),
     reanalyze: (id: string, scoringProfileId: string) =>

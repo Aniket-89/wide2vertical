@@ -11,8 +11,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from apps.api.deps import ContainerDep, PrincipalDep, SessionDep
+from clipforge.domain.values import WorkspaceId
 from clipforge.infra.db import models as m
-from clipforge.infra.db.pipeline_store import stage_overview
+from clipforge.infra.db.pipeline_store import SqlPipelineStore, stage_overview
 from clipforge.infra.db.render_store import SqlRenderStore
 from clipforge.infra.db.repositories import ScoringProfileRepo, VideoRepo
 from clipforge.ports.infra import Priority
@@ -35,6 +36,7 @@ class VideoOut(BaseModel):
     platform: str
     external_id: str
     title: str
+    post_title: str  # shared by every clip from this video
     duration_s: float | None
     status: str
     override_used: bool
@@ -54,6 +56,11 @@ class StageOut(BaseModel):
 
 class VideoDetail(VideoOut):
     stages: list[StageOut]
+    post_tags: dict[str, str]  # the source's per-platform title tags
+
+
+class VideoPatch(BaseModel):
+    post_title: str = Field(max_length=100)
 
 
 def _out(v: m.Video) -> dict[str, Any]:
@@ -116,7 +123,31 @@ def get_video(video_id: UUID, principal: PrincipalDep, session: SessionDep) -> d
     v = VideoRepo(session, principal.workspace_id).get(video_id)
     if v is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "video not found")
-    return {**_out(v), "stages": stage_overview(session, principal.workspace_id, video_id)}
+    return _detail(session, principal.workspace_id, v)
+
+
+@router.patch("/{video_id}", response_model=VideoDetail)
+def update_video(
+    video_id: UUID, body: VideoPatch, principal: PrincipalDep, session: SessionDep
+) -> dict[str, Any]:
+    """Set the post title every clip from this video gets (blank = per-clip titles)."""
+    v = VideoRepo(session, principal.workspace_id).get(video_id)
+    if v is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "video not found")
+    v.post_title = " ".join(body.post_title.split())
+    session.commit()
+    return _detail(session, principal.workspace_id, v)
+
+
+def _detail(session: SessionDep, ws: WorkspaceId, v: m.Video) -> dict[str, Any]:
+    store = SqlPipelineStore(session, ws)
+    video = store.get_video(v.id)
+    src = store.source_for_video(video) if video else None
+    return {
+        **_out(v),
+        "stages": stage_overview(session, ws, v.id),
+        "post_tags": dict(src.post_tags) if src else {},
+    }
 
 
 class AnalyzeIn(BaseModel):
