@@ -181,7 +181,12 @@ class SqlRenderStore(SqlPipelineStore):
         if source_id is None:
             return None
         s = self.session.get(m.Source, source_id)
-        if s is None or s.workspace_id != self.workspace_id or not s.crop_override:
+        if (
+            s is None
+            or s.workspace_id != self.workspace_id
+            or s.deleted_at is not None
+            or not s.crop_override
+        ):
             return None
         return dict(s.crop_override)
 

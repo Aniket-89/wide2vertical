@@ -104,6 +104,7 @@ export function createClient(
     listSources: () => json<Source[]>("/sources"),
     addSource: (s: Partial<Source>) => post<Source>("/sources", s),
     updateSource: (id: string, body: Partial<Source>) => patch<Source>(`/sources/${id}`, body),
+    deleteSource: async (id: string) => { await raw(`/sources/${id}`, { method: "DELETE" }); return true; },
     retireSource: (id: string, reason: string) =>
       post<{ clips_hidden: number }>(`/sources/${id}/retire`, { reason }),
 

@@ -72,8 +72,10 @@ class WorkspaceRepository[T: m.WorkspaceScoped]:
 class SourceRepo(WorkspaceRepository[m.Source]):
     model = m.Source
 
-    def find(self, platform: str, channel_handle: str) -> m.Source | None:
-        stmt = self._select().where(
+    def find(
+        self, platform: str, channel_handle: str, *, include_deleted: bool = False
+    ) -> m.Source | None:
+        stmt = self._select(include_deleted=include_deleted).where(
             m.Source.platform == platform,
             m.Source.channel_handle == channel_handle.lower(),
         )

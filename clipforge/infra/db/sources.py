@@ -29,6 +29,14 @@ EDITABLE = {
     "crop_override",
     "post_tags",
 }
+_BLANK: dict[str, Any] = {  # a revived (re-added) source starts from these
+    "policy_url": None,
+    "required_credit_text": "",
+    "notes": "",
+    "channel_id": None,
+    "crop_override": None,
+    "post_tags": {},
+}
 POST_TAG_PLATFORMS = frozenset({"youtube", "instagram", "tiktok"})
 
 
@@ -66,23 +74,34 @@ class SourceAdmin:
         **fields: Any,
     ) -> m.Source:
         handle = normalise_handle(channel_handle)
-        if self.repo.find(platform.value, handle) is not None:
+        old = self.repo.find(platform.value, handle, include_deleted=True)
+        if old is not None and old.deleted_at is None:
             raise ValueError(f"source {platform.value}/{handle} already exists")
         bad = set(fields) - EDITABLE
         if bad:
             raise ValueError(f"unknown fields: {sorted(bad)}")
         if "post_tags" in fields:
             fields["post_tags"] = normalise_post_tags(fields["post_tags"])
-        src = self.repo.add(
-            m.Source(
-                workspace_id=self.workspace_id,
-                platform=platform.value,
-                channel_handle=handle,
-                clip_policy=clip_policy.value,
-                status=SourceStatus.ACTIVE.value,
-                **fields,
+        if old is not None:
+            # Re-adding a deleted channel revives its row (the handle is unique per workspace),
+            # so videos that pointed at it link back. Everything is reset to what's given now.
+            src = old
+            for col, blank in _BLANK.items():
+                setattr(src, col, fields.get(col, blank))
+            src.clip_policy = clip_policy.value
+            src.status, src.retired_at, src.deleted_at = SourceStatus.ACTIVE.value, None, None
+            self.session.flush()
+        else:
+            src = self.repo.add(
+                m.Source(
+                    workspace_id=self.workspace_id,
+                    platform=platform.value,
+                    channel_handle=handle,
+                    clip_policy=clip_policy.value,
+                    status=SourceStatus.ACTIVE.value,
+                    **fields,
+                )
             )
-        )
         # Backfill: videos ingested via override before this channel was allowlisted.
         res = self.session.execute(
             update(m.Video)
@@ -103,8 +122,28 @@ class SourceAdmin:
             channel=handle,
             policy=clip_policy.value,
             videos_linked=int(getattr(res, "rowcount", 0) or 0),
+            readded=old is not None,
         )
         return src
+
+    def delete(self, source_id: UUID) -> None:
+        """Remove a channel from the allowlist (e.g. to re-add it after a mistake). Its videos
+        stay but count as unlisted: new ones are refused and nothing can be published until
+        it's added again. Clips a takedown hid stay hidden."""
+        src = self.repo.get(source_id)
+        if src is None:
+            raise LookupError("source not found")
+        src.deleted_at = datetime.now(UTC)
+        self.session.flush()
+        self.audit.record(
+            "source.deleted",
+            "source",
+            src.id,
+            self.actor,
+            platform=src.platform,
+            channel=src.channel_handle,
+            was_status=src.status,
+        )
 
     def update(self, source_id: UUID, **fields: Any) -> m.Source:
         src = self.repo.get(source_id)

@@ -103,6 +103,16 @@ def update_source(
     return _out(s)
 
 
+@router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_source(source_id: UUID, principal: PrincipalDep, session: SessionDep) -> None:
+    """Remove a channel from the allowlist; add it again to start over with it."""
+    admin = SourceAdmin(session, principal.workspace_id, principal.user_id)
+    try:
+        admin.delete(source_id)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "source not found") from exc
+
+
 @router.post("/{source_id}/retire", response_model=RetireOut)
 def retire_source(
     source_id: UUID, body: RetireIn, principal: PrincipalDep, session: SessionDep

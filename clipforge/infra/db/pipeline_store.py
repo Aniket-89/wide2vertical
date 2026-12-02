@@ -138,7 +138,7 @@ class SqlPipelineStore:
     def source_for_video(self, video: VideoRecord) -> SourceRecord | None:
         if video.source_id is not None:
             s = self.session.get(m.Source, video.source_id)
-            if s is not None and s.workspace_id == self.workspace_id:
+            if s is not None and s.workspace_id == self.workspace_id and s.deleted_at is None:
                 return _source_record(s)
         if video.channel_handle:
             return self.find_source(video.platform, video.channel_handle, video.channel_id)

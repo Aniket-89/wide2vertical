@@ -218,3 +218,27 @@ def test_add_source_backfills_and_retire_covers_override_videos(
     assert video.status == "source_retired"
     with pytest.raises(SourceNotAllowed):
         p.fetch_audio(vid)
+
+
+def test_delete_then_readd_a_source_starts_over(client: TestClient, seeded: Session) -> None:
+    body = {"platform": "youtube", "channel_handle": "streamer", "clip_policy": "campaign"}
+    src = client.post("/api/v1/sources", json=body, headers=AUTH).json()
+    assert client.post(f"/api/v1/sources/{src['id']}/retire", json={}, headers=AUTH).is_success
+    assert client.post("/api/v1/sources", json=body, headers=AUTH).status_code == 409
+
+    assert client.delete(f"/api/v1/sources/{src['id']}", headers=AUTH).status_code == 204
+    assert client.get("/api/v1/sources", headers=AUTH).json() == []
+    r = client.post("/api/v1/videos", json={"url": YT}, headers=AUTH)
+    assert r.status_code == 403  # deleted = not on the allowlist any more
+
+    again = client.post(
+        "/api/v1/sources", json={**body, "required_credit_text": "Credit: x"}, headers=AUTH
+    )
+    assert again.status_code == 201, again.text
+    out = again.json()
+    assert out["id"] == src["id"]  # same row revived, so old videos link back
+    assert out["status"] == "active" and out["retired_at"] is None
+    assert out["required_credit_text"] == "Credit: x"
+    assert client.post("/api/v1/videos", json={"url": YT}, headers=AUTH).status_code == 201
+    actions = seeded.scalars(select(m.AuditLog.action)).all()
+    assert {"source.retired", "source.deleted", "source.added"} <= set(actions)

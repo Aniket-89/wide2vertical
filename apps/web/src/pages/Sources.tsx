@@ -38,6 +38,12 @@ function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
   async function save() {
     if (await act.run(() => api.updateSource(s.id, { required_credit_text: credit, clip_policy: policy, post_tags: tags }))) onChanged();
   }
+  async function remove() {
+    const ok = window.confirm(
+      `Delete ${s.channel_handle} from Sources? Its videos stay, but nothing from it can be posted until you add the channel again.`,
+    );
+    if (ok && (await act.run(() => api.deleteSource(s.id)))) onChanged();
+  }
   async function retire() {
     const reason = window.prompt(
       `Retire ${s.channel_handle}? This blocks the channel and hides all of its clips. Reason (optional):`,
@@ -64,7 +70,12 @@ function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
       {open && (
         <div className="source-edit">
           {retired ? (
-            <p className="muted">Retired {s.retired_at ? new Date(s.retired_at).toLocaleDateString() : ""}. Its clips are hidden and new videos are refused.</p>
+            <>
+              <p className="muted">Retired {s.retired_at ? new Date(s.retired_at).toLocaleDateString() : ""}. Its clips are hidden and new videos are refused. Retired by mistake? Delete it and add the channel again.</p>
+              <div className="add-row">
+                <button type="button" onClick={remove} disabled={act.busy}>Delete</button>
+              </div>
+            </>
           ) : (
             <>
               <label className="field">
@@ -81,6 +92,7 @@ function SourceRow({ s, onChanged }: { s: Source; onChanged: () => void }) {
               {s.policy_url && <p><a href={s.policy_url} target="_blank" rel="noreferrer noopener">Policy page</a></p>}
               <div className="add-row">
                 <button type="button" onClick={save} disabled={act.busy}>Save</button>
+                <button type="button" onClick={remove} disabled={act.busy}>Delete</button>
                 <button type="button" className="reject" onClick={retire} disabled={act.busy}>Retire (takedown)</button>
               </div>
             </>
