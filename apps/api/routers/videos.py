@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from apps.api.deps import ContainerDep, PrincipalDep, SessionDep
-from clipforge.domain.values import WorkspaceId
+from clipforge.domain.values import ClipPolicy, WorkspaceId
 from clipforge.infra.db import models as m
 from clipforge.infra.db.pipeline_store import SqlPipelineStore, stage_overview
 from clipforge.infra.db.render_store import SqlRenderStore
@@ -57,6 +57,7 @@ class StageOut(BaseModel):
 class VideoDetail(VideoOut):
     stages: list[StageOut]
     post_tags: dict[str, str]  # the source's per-platform title tags
+    source_listed: bool  # channel is in Sources with a known clip permission
 
 
 class VideoPatch(BaseModel):
@@ -147,6 +148,7 @@ def _detail(session: SessionDep, ws: WorkspaceId, v: m.Video) -> dict[str, Any]:
         **_out(v),
         "stages": stage_overview(session, ws, v.id),
         "post_tags": dict(src.post_tags) if src else {},
+        "source_listed": src is not None and src.clip_policy != ClipPolicy.UNKNOWN,
     }
 
 

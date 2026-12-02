@@ -246,7 +246,7 @@ export function ReviewPage({ videoId, candidateId }: { videoId: string; candidat
             </details>
           )}
 
-          {clip && cand.status === "approved" && <PublishPanel key={clip.id} clip={clip} sharedTitle={video.data?.post_title ?? ""} aiTitle={cand.title_suggestions[0] ?? ""} postTags={video.data?.post_tags ?? {}} />}
+          {clip && cand.status === "approved" && <PublishPanel key={clip.id} clip={clip} sharedTitle={video.data?.post_title ?? ""} aiTitle={cand.title_suggestions[0] ?? ""} postTags={video.data?.post_tags ?? {}} sourceListed={video.data?.source_listed ?? true} />}
 
           <ErrorLine message={act.error} />
         </section>

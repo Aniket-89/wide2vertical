@@ -161,15 +161,34 @@ def test_a_crash_marks_failed_and_is_never_retried_into_a_double_post(
     assert again is not None and again.status == "failed" and pub.uploads == []
 
 
-def test_unknown_source_policy_cannot_publish(
+def test_unlisted_source_needs_an_explicit_confirm_to_publish(
+    client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
+) -> None:
+    _connect(db, container)
+    clip_id = _approve_and_render(client, container, db, candidate_id)
+    src = db.scalars(select(m.Source)).one()
+    SourceAdmin(db, WS).update(src.id, clip_policy=ClipPolicy.UNKNOWN)
+    url = f"/api/v1/clips/{clip_id}/publish"
+    r = client.post(url, json={"title": "t"}, headers=AUTH)
+    assert r.status_code == 409 and "confirm to publish anyway" in r.json()["detail"]
+
+    r = client.post(url, json={"title": "t", "allow_unlisted_source": True}, headers=AUTH)
+    assert r.status_code == 202, r.text
+    done = _svc(container, db).run(UUID(r.json()["id"]))  # the upload re-check lets it through
+    assert done is not None and done.status == "published" and len(pub.uploads) == 1
+    audit = db.scalars(select(m.AuditLog).where(m.AuditLog.action == "publication.scheduled"))
+    assert any(a.details.get("unlisted_source") for a in audit)
+
+
+def test_takedown_still_blocks_a_confirmed_unlisted_post(
     client: TestClient, container: Container, db: Session, candidate_id: UUID, pub: FakePublisher
 ) -> None:
     target = _connect(db, container)
     clip_id = _approve_and_render(client, container, db, candidate_id)
     src = db.scalars(select(m.Source)).one()
-    SourceAdmin(db, WS).update(src.id, clip_policy=ClipPolicy.UNKNOWN)
-    with pytest.raises(Exception, match="clip permission"):
-        _svc(container, db).schedule(clip_id, target, title="t")
+    SourceAdmin(db, WS).retire(src.id, "streamer asked")
+    with pytest.raises(Exception, match=r"not found|takedown"):
+        _svc(container, db).schedule(clip_id, target, title="t", allow_unlisted=True)
 
 
 def test_autopublish_only_for_own_channel_and_only_when_enabled(

@@ -1,7 +1,9 @@
 """M6 use case: schedule, upload and track published clips.
 
 Policy (spec §2, §M6): a clip is published only when its candidate is approved, its source is
-known and not retired, and a final render exists. Publishing is always an explicit request,
+not retired, and a final render exists. A video whose channel isn't in Sources (processed with
+an override) can be posted only when the reviewer explicitly confirms it (owner decision
+2026-12-02, ADR-0043); that confirmation is audited. Publishing is always an explicit request,
 except autopublish: with ENABLE_AUTOPUBLISH on, an approved clip from an own-channel source
 (owner decision, ADR-0038) is scheduled when its final render completes.
 
@@ -46,6 +48,7 @@ log = structlog.get_logger(__name__)
 
 AUTOPUBLISH_POLICIES = frozenset({ClipPolicy.OWN_CHANNEL})  # owner decision 2026-11-21
 ALWAYS_PUBLIC = frozenset({"instagram"})  # no private/unlisted Reels
+UNLISTED_SOURCE = "this channel isn't in Sources with a clip permission; confirm to publish anyway"
 TITLE_MAX = 100  # YouTube limits
 DESCRIPTION_MAX = 5000
 _ANGLES = re.compile(r"[<>]")  # YouTube rejects angle brackets in titles and descriptions
@@ -61,7 +64,7 @@ class PublishConfig:
 class Publishable:
     clip: ClipRecord
     candidate: CandidateRecord
-    source: SourceRecord
+    source: SourceRecord | None  # None: the channel isn't in Sources (posting needs a confirm)
     final: RenderRecord
     video: VideoRecord
 
@@ -122,9 +125,10 @@ class PublishService:
         self.cfg = cfg or PublishConfig()
 
     # ------------------------------------------------------------ policy
-    def check(self, clip_id: UUID) -> Publishable:
+    def check(self, clip_id: UUID, *, allow_unlisted: bool = False) -> Publishable:
         """Everything that must hold to publish. Re-run right before uploading too: a
-        takedown between scheduling and the upload must stop it."""
+        takedown between scheduling and the upload must stop it. ``allow_unlisted`` lets a
+        video from a channel that isn't in Sources through (the reviewer confirmed it)."""
         clip = self.store.get_clip(clip_id)
         if clip is None:  # retiring a source soft-deletes (hides) its clips
             raise PublishRefused("clip not found (deleted, or hidden by a source takedown)")
@@ -139,11 +143,8 @@ class PublishService:
         except SourceNotAllowed as exc:
             raise PublishRefused(exc.reason) from exc
         src = self.store.source_for_video(video)
-        if src is None or src.clip_policy == ClipPolicy.UNKNOWN:
-            # An override lets you *process* a video; posting needs a recorded permission.
-            raise PublishRefused(
-                "add this channel to Sources with its clip permission before publishing"
-            )
+        if (src is None or src.clip_policy == ClipPolicy.UNKNOWN) and not allow_unlisted:
+            raise PublishRefused(UNLISTED_SOURCE)
         final = self.store.latest_render(clip.id, "final")
         if final is None or not final.blob_key:
             raise PublishRefused("the final render isn't ready yet")
@@ -160,8 +161,9 @@ class PublishService:
         privacy: str = "private",
         at: datetime | None = None,
         auto: bool = False,
+        allow_unlisted: bool = False,
     ) -> PublicationRecord:
-        p = self.check(clip_id)
+        p = self.check(clip_id, allow_unlisted=allow_unlisted)
         target = self.store.get_target(target_id)
         if target is None:
             raise PublishRefused("publish target not found")
@@ -178,7 +180,8 @@ class PublishService:
         final_title = clean_title(title if title is not None else default_title(p))
         if not final_title:
             raise PublishRefused("give the post a title")
-        final_title = tagged_title(final_title, p.source.post_tags.get(target.platform, ""))
+        tags = p.source.post_tags if p.source else {}
+        final_title = tagged_title(final_title, tags.get(target.platform, ""))
         body = (
             description
             if description is not None
@@ -224,8 +227,14 @@ class PublishService:
             privacy=privacy,
             auto=auto,
         )
+        unlisted = p.source is None or p.source.clip_policy == ClipPolicy.UNKNOWN
         self.store.audit(
-            "publication.scheduled", "publication", pub.id, platform=target.platform, auto=auto
+            "publication.scheduled",
+            "publication",
+            pub.id,
+            platform=target.platform,
+            auto=auto,
+            unlisted_source=unlisted,
         )
         return pub
 
@@ -244,7 +253,7 @@ class PublishService:
             p = self.check(clip_id)
         except PublishRefused:
             return None
-        if p.source.clip_policy not in AUTOPUBLISH_POLICIES:
+        if p.source is None or p.source.clip_policy not in AUTOPUBLISH_POLICIES:
             return None
         target = self.store.default_target("youtube")
         if target is None or not target.enabled or target.platform not in self.publishers:
@@ -312,7 +321,9 @@ class PublishService:
         return self.store.get_publication(pub_id)
 
     def _upload(self, pub: PublicationRecord) -> PublishResult:
-        p = self.check(pub.clip_id)
+        # Unlisted channels were confirmed when the post was scheduled (autopublish never
+        # schedules one); a takedown since then still stops the upload.
+        p = self.check(pub.clip_id, allow_unlisted=True)
         target = self.store.get_target(pub.target_id)
         if target is None or not target.enabled:
             raise PublishRefused("publish target missing or disabled")

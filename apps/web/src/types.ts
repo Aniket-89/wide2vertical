@@ -27,6 +27,7 @@ export interface Stage {
 export interface VideoDetail extends Video {
   stages: Stage[];
   post_tags: Record<string, string>; // the source's @tag per platform
+  source_listed: boolean; // channel is in Sources with a known clip permission
 }
 
 export interface ClipSummary {
@@ -165,4 +166,5 @@ export interface PublishInput {
   description?: string;
   privacy: Privacy;
   scheduled_at?: string;
+  allow_unlisted_source?: boolean;
 }

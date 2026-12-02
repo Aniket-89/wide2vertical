@@ -450,3 +450,19 @@ evade authentication or rate limits.
 
 **Consequences.** Recommend a spare, age-verified Google account (account-flagging risk).
 Cookies expire and must be re-exported. The file is a credential: gitignored, never logged.
+
+## ADR-0043: Publish from a channel not in Sources after an explicit confirm
+
+**Context.** The owner submits videos from channels that aren't in Sources (allowlist override)
+and wants to post their clips. Publishing used to refuse unless the source had a recorded clip
+permission.
+
+**Decision (owner, 2026-12-02).** The publish panel warns when the video's channel isn't in
+Sources (or its permission is unknown). It enables Publish only after the reviewer ticks "I have
+permission to post this clip". The API needs `allow_unlisted_source: true`, and the scheduled
+audit row records `unlisted_source`. The upload re-check accepts unlisted sources, because the
+confirm happened when scheduling. Takedowns (retired sources) still block both scheduling and
+upload. Autopublish still requires an own-channel source.
+
+**Consequences.** The owner, not the tool, carries the permission judgment for unlisted
+channels; the audit log shows which posts were confirmed this way.

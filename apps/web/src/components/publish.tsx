@@ -59,11 +59,12 @@ export function taggedTitle(title: string, tag: string | undefined): string {
 
 /** On the review screen for an approved clip with a final render. The title defaults to the
  * video's shared title; "Use AI title" swaps in the judge's suggestion for this clip only. */
-export function PublishPanel({ clip, sharedTitle, aiTitle, postTags }: {
+export function PublishPanel({ clip, sharedTitle, aiTitle, postTags, sourceListed }: {
   clip: Clip;
   sharedTitle: string;
   aiTitle: string;
   postTags: Record<string, string>;
+  sourceListed: boolean;
 }) {
   const targets = useLoad(() => api.listTargets(), []);
   const pubs = useLoad(() => api.listPublications(clip.id), [clip.id], {
@@ -82,6 +83,7 @@ export function PublishPanel({ clip, sharedTitle, aiTitle, postTags }: {
   const [mode, setMode] = useState<"now" | "later">("now");
   const [at, setAt] = useState("");
   const [targetId, setTargetId] = useState("");
+  const [confirmUnlisted, setConfirmUnlisted] = useState(false);
   const act = useAction();
   const hasFinal = clip.renders.some((r) => r.kind === "final");
   const usable = (targets.data ?? []).filter((t) => t.enabled && t.connected);
@@ -100,6 +102,7 @@ export function PublishPanel({ clip, sharedTitle, aiTitle, postTags }: {
         description,
         privacy: shownPrivacy,
         scheduled_at: mode === "later" && at ? localToIso(at) : undefined,
+        allow_unlisted_source: !sourceListed && confirmUnlisted,
       }),
     );
     if (out) await pubs.reload();
@@ -183,7 +186,20 @@ export function PublishPanel({ clip, sharedTitle, aiTitle, postTags }: {
               you choose here.
             </p>
           )}
-          <button type="submit" className="primary" disabled={act.busy}>
+          {!sourceListed && (
+            <div className="warn">
+              <p>
+                This channel isn't in Sources, so ClipForge has no record that you're allowed to
+                repost its clips. Posting someone else's content without permission can get a
+                copyright strike or a reused-content flag on your channel.
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={confirmUnlisted} onChange={(e) => setConfirmUnlisted(e.target.checked)} />
+                <span>I have permission to post this clip</span>
+              </label>
+            </div>
+          )}
+          <button type="submit" className="primary" disabled={act.busy || (!sourceListed && !confirmUnlisted)}>
             {mode === "later" ? "Schedule post" : "Publish now"}
           </button>
           <ErrorLine message={act.error} />

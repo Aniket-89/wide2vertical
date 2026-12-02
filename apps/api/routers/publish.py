@@ -31,6 +31,8 @@ class PublishIn(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     privacy: Literal["private", "unlisted", "public"] = "private"
     scheduled_at: datetime | None = None  # None = now
+    # The video's channel isn't in Sources: the reviewer saw the warning and posts anyway.
+    allow_unlisted_source: bool = False
 
 
 class StatsOut(BaseModel):
@@ -150,6 +152,7 @@ def publish_clip(
             description=body.description,
             privacy=body.privacy,
             at=at,
+            allow_unlisted=body.allow_unlisted_source,
         )
     except PublishRefused as exc:
         code = status.HTTP_404_NOT_FOUND if "not found" in str(exc) else status.HTTP_409_CONFLICT
