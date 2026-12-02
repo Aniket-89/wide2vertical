@@ -419,7 +419,7 @@ neither, autopublish still leaves the clip for a human.
 **Unverified against a live account:** the `instagram_business_account{id,username}` field
 expansion on /me/accounts and Page-token insights (the stats code tries both tokens).
 
-## ADR-0041 — Shared post title per video; per-platform title tags per source (2026-12-02)
+## ADR-0041 â€” Shared post title per video; per-platform title tags per source (2026-12-02)
 
 **Context.** Clipping campaigns (e.g. the owner's first one) want every clip from a video to
 carry the same title, and require the creator to be tagged at the start of every post, with
