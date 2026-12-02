@@ -7,7 +7,15 @@ explainable. Every stored verdict records its `prompt_id` and `model`.
 
 | id | file | fingerprint | used by |
 |---|---|---|---|
-| `judge.moment.v1` | `clipforge/prompts/judge_moment_v1.md` | fingerprint `46fa020b5103` | `AnthropicJudge`, `OpenAICompatJudge` (M3) |
+| `judge.moment.v1` | `clipforge/prompts/judge_moment_v1.md` | fingerprint `46fa020b5103` | old verdicts only (replaced by v2) |
+| `judge.moment.v2` | `clipforge/prompts/judge_moment_v2.md` | fingerprint `ea8bb2c41f49` | `AnthropicJudge`, `OpenAICompatJudge` |
+
+## `judge.moment.v2`
+
+v1 plus two category scores, `rage` (angry or tilted, yelling, swearing) and `death` (the player
+dies or is eliminated in the window, judged from speech). Compilations use them for the
+"rage moments" and "every death" lists (ADR-0045). The request shape is the same as v1, with
+`rage` and `death` added to the verdict schema.
 
 ## `judge.moment.v1`
 

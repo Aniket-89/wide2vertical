@@ -202,6 +202,8 @@ class CandidateOut(BaseModel):
     judge: dict[str, Any] | None
     clip: ClipSummary | None
     thumbnail: bool  # GET /candidates/{id}/thumbnail has an image
+    segments: list[dict[str, Any]] = []  # a listicle's parts [{start_s, end_s, label}]
+    theme: str | None = None  # "top" | "rage" | "deaths" for a listicle
 
 
 @router.get("/{video_id}/candidates", response_model=list[CandidateOut])
@@ -238,6 +240,8 @@ def list_video_candidates(
             "thumbnail": container.blobs.exists(
                 thumb_key(ws, video_id, thumb_time(c.start_s, c.end_s, c.components))
             ),
+            "segments": [dict(s) for s in c.segments],
+            "theme": c.theme or None,
         }
         for c in rows
     ]

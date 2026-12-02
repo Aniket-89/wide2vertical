@@ -8,7 +8,7 @@ from typing import Protocol
 
 from clipforge.ports.pipeline import PipelineError
 
-CATEGORIES = ("funny", "shocking", "clutch", "emotional", "quotable")
+CATEGORIES = ("funny", "shocking", "clutch", "emotional", "quotable", "rage", "death")
 
 
 class JudgeUnavailable(PipelineError):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 import numpy as np
@@ -19,6 +19,9 @@ from clipforge.ports.pipeline import (
     VideoRecord,
     Word,
 )
+
+if TYPE_CHECKING:  # scoring imports ports; avoid a runtime cycle
+    from clipforge.scoring.compilations import Compilation
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -117,6 +120,8 @@ class StoredCandidate:
     title_suggestions: tuple[str, ...] = ()
     hook_text: str = ""
     judge: Mapping[str, Any] | None = None
+    segments: tuple[Mapping[str, Any], ...] = ()  # a compilation's parts; () = single moment
+    theme: str = ""
 
 
 class AnalysisStore(Protocol):
@@ -161,6 +166,12 @@ class AnalysisStore(Protocol):
 
     def rerank(self, video_id: UUID, profile_id: UUID) -> None:
         """Renumber this profile's candidates 1..n by score (after judging)."""
+        ...
+
+    def replace_compilations(
+        self, video_id: UUID, profile_id: UUID, comps: Sequence[Compilation]
+    ) -> int:
+        """Store listicle compilations; a theme already reviewed keeps the earlier one."""
         ...
 
 

@@ -482,3 +482,36 @@ be chosen per clip. `LAYOUT_RULES_VERSION` is now 3, so old renders are invalida
 **Consequences.** The sides of the frame are cut off: action at the edges, or gameplay HUD, can
 be lost. The crop is static for the whole clip (no tracking yet). Pick "Full frame, blurred fill"
 on a clip when everything must stay visible.
+
+## ADR-0045: Listicle compilations
+
+**Context.** The owner wants some clips to be lists ("Top 5 moments", "Top 3 rage moments",
+"Every time he died"), made only when the video supports them.
+
+**Decision (owner, 2026-12-02; the data-model change was approved).**
+- A compilation is a candidate with `segments` (its parts in play order, each with an on-screen
+  label) and a `theme` (`top` | `rage` | `deaths`). Review, approval, rendering and publishing
+  reuse the single-moment flow. The single-window uniqueness index now covers single moments
+  only; compilations are unique per (video, profile, theme).
+- Planning is pure (`clipforge/scoring/compilations.py`) and runs after judging on every
+  analysis. Rules:
+  - A list needs at least 3 parts. Each part is at most 12 s, and a list is at most 60 s
+    (5 parts).
+  - `top`: the best moments, counting down from #N to #1.
+  - `rage`: the judge's new `rage` score (prompt `judge.moment.v2`), or without a judge, angry
+    words in the transcript plus loud audio.
+  - `deaths`: spoken death cues across the whole transcript, plus judged moments with
+    `death` ≥ 0.8. A judged moment scored as no death vetoes cues inside it. Parts run 8 s
+    before a cue to 3 s after, in order. When they don't all fit, the title becomes
+    "N deaths in one video" instead of "Every death".
+- A re-analysis replaces pending lists but keeps a theme that was already reviewed or has a
+  clip. The judge doesn't score lists. Their parts can't be trimmed.
+- Rendering: each part is cut, reframed and captioned on its own, with a big "#N" badge and the
+  list title on the first part. The parts are joined with ffmpeg's concat demuxer (stream
+  copy). The default post title is the list title.
+- `save_render` is now insert-if-absent: auto-previews and a manual preview of the same clip
+  could race on the unique (clip, kind, hash) row.
+
+**Consequences.** Deaths are found from speech only, since ClipForge can't see the game: quiet
+deaths are missed, and the judge helps filter false ones. Lists use more render time (one
+render per part).

@@ -10,7 +10,10 @@ import hashlib
 from functools import cache
 from importlib import resources
 
-PROMPT_FILES = {"judge.moment.v1": "judge_moment_v1.md"}
+PROMPT_FILES = {
+    "judge.moment.v1": "judge_moment_v1.md",
+    "judge.moment.v2": "judge_moment_v2.md",
+}
 
 
 @cache

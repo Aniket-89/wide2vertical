@@ -128,9 +128,11 @@ def build_ass(
     height: int = 1920,
     credit: str = "",
     intro: str = "",
+    badge: str = "",
 ) -> str:
     """ASS document: one Dialogue event per spoken word, showing its line with that word
-    highlighted. Plus an optional credit line (whole clip) and intro text (first ~3.5 s)."""
+    highlighted. Plus an optional credit line (whole clip), intro text (first ~3.5 s) and a
+    big badge such as "#3" at the top (whole clip; a listicle part's number)."""
     scale = height / 1920
     size = round(style.size * scale)
     margin_v = round(
@@ -150,6 +152,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Caption,{font},{size},{prim},{hi},{out},&H80000000,-1,0,0,0,100,100,0,0,1,{round(style.outline_px * scale)},2,{_alignment(style.position)},60,60,{margin_v},1
 Style: Credit,{font},{round(34 * scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},1,7,40,40,{round(60 * scale)},1
 Style: Intro,{font},{round(64 * scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,3,{round(18 * scale)},0,8,80,80,{round(260 * scale)},1
+Style: Badge,{font},{round(120 * scale)},{hi},{hi},{out},&H80000000,-1,0,0,0,100,100,0,0,1,{max(2, round(8 * scale))},3,8,60,60,{round(110 * scale)},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -182,6 +185,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         ev(0.0, duration_s, "Credit", sanitize(credit))
     if intro.strip():
         ev(0.0, min(3.5, duration_s), "Intro", sanitize(intro), layer=2)
+    if badge.strip():
+        ev(0.0, duration_s, "Badge", sanitize(badge), layer=3)
     return header + "\n".join(events) + ("\n" if events else "")
 
 

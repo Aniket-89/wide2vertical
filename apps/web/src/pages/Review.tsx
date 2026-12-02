@@ -189,6 +189,16 @@ export function ReviewPage({ videoId, candidateId }: { videoId: string; candidat
             {typeof cand.judge?.reason === "string" && <p className="muted">AI judge: {cand.judge.reason}</p>}
           </div>
 
+          {cand.segments.length > 0 ? (
+            <fieldset className="trim">
+              <legend>{cand.segments.length} parts, played in this order</legend>
+              <ol className="parts">
+                {cand.segments.map((p, i) => (
+                  <li key={i}><strong>{p.label}</strong> <TimeRange start={p.start_s} end={p.end_s} /></li>
+                ))}
+              </ol>
+            </fieldset>
+          ) : (
           <fieldset className="trim">
             <legend>Trim <TimeRange start={draft.range.start} end={draft.range.end} /></legend>
             {(["start", "end"] as const).map((edge) => (
@@ -204,6 +214,7 @@ export function ReviewPage({ videoId, candidateId }: { videoId: string; candidat
               </div>
             ))}
           </fieldset>
+          )}
 
           <label className="field">
             <span>Intro text <span className="muted">(shown at the start; adds your own commentary)</span></span>
@@ -246,7 +257,7 @@ export function ReviewPage({ videoId, candidateId }: { videoId: string; candidat
             </details>
           )}
 
-          {clip && cand.status === "approved" && <PublishPanel key={clip.id} clip={clip} sharedTitle={video.data?.post_title ?? ""} aiTitle={cand.title_suggestions[0] ?? ""} postTags={video.data?.post_tags ?? {}} sourceListed={video.data?.source_listed ?? true} />}
+          {clip && cand.status === "approved" && <PublishPanel key={clip.id} clip={clip} sharedTitle={cand.segments.length > 0 ? (cand.title_suggestions[0] ?? "") : (video.data?.post_title ?? "")} aiTitle={cand.title_suggestions[0] ?? ""} postTags={video.data?.post_tags ?? {}} sourceListed={video.data?.source_listed ?? true} />}
 
           <ErrorLine message={act.error} />
         </section>

@@ -23,6 +23,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
     Numeric,
@@ -30,6 +31,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
@@ -225,8 +227,28 @@ class Candidate(WorkspaceScoped, Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     rank: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    # Listicle compilation (ADR-0045): [{"start_s", "end_s", "label"}, ...] played in order.
+    # NULL for a single moment. start_s/end_s then span the first to the last part.
+    segments: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    theme: Mapped[str | None] = mapped_column(String(40))  # "top" | "rage" | "deaths"
     __table_args__ = (
-        UniqueConstraint("video_id", "scoring_profile_id", "start_s", "end_s"),
+        Index(
+            "uq_candidates_single_window",
+            "video_id",
+            "scoring_profile_id",
+            "start_s",
+            "end_s",
+            unique=True,
+            postgresql_where=text("segments IS NULL"),
+        ),
+        Index(
+            "uq_candidates_theme",
+            "video_id",
+            "scoring_profile_id",
+            "theme",
+            unique=True,
+            postgresql_where=text("theme IS NOT NULL"),
+        ),
         CheckConstraint(_in("status", ["pending", "approved", "rejected"]), name="status"),
     )
 

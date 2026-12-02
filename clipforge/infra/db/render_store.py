@@ -8,7 +8,9 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from clipforge.domain.ids import new_id
 from clipforge.infra.db import models as m
 from clipforge.infra.db.pipeline_store import SqlPipelineStore
 from clipforge.ports.pipeline import PipelineError
@@ -49,6 +51,8 @@ class SqlRenderStore(SqlPipelineStore):
             c.hook_text,
             c.reason,
             dict(c.judge) if c.judge else None,
+            tuple(c.segments or ()),
+            c.theme or "",
         )
 
     def set_candidate_status(self, candidate_id: UUID, status: str) -> None:
@@ -239,19 +243,34 @@ class SqlRenderStore(SqlPipelineStore):
         duration_s: float | None = None,
         render_seconds: float | None = None,
     ) -> RenderRecord:
-        r = self.session.scalars(
-            select(m.ClipRender).where(
-                m.ClipRender.workspace_id == self.workspace_id,
-                m.ClipRender.clip_id == clip_id,
-                m.ClipRender.kind == kind,
-                m.ClipRender.render_hash == render_hash,
-            )
-        ).first()
+        def find() -> m.ClipRender | None:
+            return self.session.scalars(
+                select(m.ClipRender).where(
+                    m.ClipRender.workspace_id == self.workspace_id,
+                    m.ClipRender.clip_id == clip_id,
+                    m.ClipRender.kind == kind,
+                    m.ClipRender.render_hash == render_hash,
+                )
+            ).first()
+
+        r = find()
         if r is None:
-            r = m.ClipRender(
-                workspace_id=self.workspace_id, clip_id=clip_id, kind=kind, render_hash=render_hash
+            # Two jobs can render the same clip at once (auto-previews + a manual request):
+            # insert-if-absent so the second one updates the row instead of crashing.
+            self.session.execute(
+                pg_insert(m.ClipRender)
+                .values(
+                    id=new_id(),
+                    workspace_id=self.workspace_id,
+                    clip_id=clip_id,
+                    kind=kind,
+                    render_hash=render_hash,
+                    status=status,
+                )
+                .on_conflict_do_nothing(constraint="uq_clip_renders_clip_id")
             )
-            self.session.add(r)
+            r = find()
+            assert r is not None
         r.status, r.blob_key = status, blob_key
         r.duration_s, r.render_seconds = duration_s, render_seconds
         r.updated_at = datetime.now(UTC)  # bump even when nothing else changed (cache reuse)

@@ -130,6 +130,8 @@ class ReviewService:
             new_start = clip.start_s if start_s is None else float(start_s)
             new_end = clip.end_s if end_s is None else float(end_s)
             if (new_start, new_end) != (clip.start_s, clip.end_s):
+                if cand.segments:
+                    raise ReviewInvalid("a list's parts can't be trimmed")
                 if new_start < 0 or new_end <= new_start:
                     raise ReviewInvalid("start_s must be >= 0 and before end_s")
                 if not MIN_CLIP_S <= new_end - new_start <= MAX_CLIP_S:

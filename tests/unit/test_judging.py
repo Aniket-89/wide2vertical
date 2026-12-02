@@ -108,7 +108,7 @@ def test_judge_reranks_and_stores_titles(tmp_path: Path) -> None:
     assert top.start_s <= 1500 <= top.end_s  # judge's favourite moved to #1
     assert top.rank == 1
     assert top.title_suggestions and top.hook_text.startswith("hook")
-    assert top.judge is not None and top.judge["prompt_id"] == "judge.moment.v1"
+    assert top.judge is not None and top.judge["prompt_id"] == "judge.moment.v2"
     assert {"signal_score", "llm_moment_score"} <= set(top.components)
     assert top.reason.startswith("fake reason") and "signals:" in top.reason
     assert res.candidates[0].start_s == top.start_s  # returned ranking matches stored

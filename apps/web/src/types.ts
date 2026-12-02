@@ -52,6 +52,14 @@ export interface Candidate {
   judge: Record<string, unknown> | null;
   clip: ClipSummary | null;
   thumbnail: boolean;
+  segments: ListPart[]; // a listicle's parts, played in order; [] for a single moment
+  theme: string | null; // "top" | "rage" | "deaths" for a listicle
+}
+
+export interface ListPart {
+  start_s: number;
+  end_s: number;
+  label: string;
 }
 
 export interface Render {

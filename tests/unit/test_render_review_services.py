@@ -242,3 +242,39 @@ def test_takedown_blocks_clip_creation_and_edits_but_allows_reject(rig: Rig) -> 
     assert rig.store.clips == {}
     out = rig.review.update(rig.cands[0].id, status="rejected")  # tidying up still works
     assert out.candidate.status == "rejected" and out.clip is None
+
+
+# ---------------------------------------------------------------- listicles (ADR-0045)
+def _add_list(rig: Rig) -> UUID:
+    from clipforge.scoring.compilations import Compilation, Part
+
+    comp = Compilation(
+        "top",
+        "Top 3 moments",
+        (Part(500.0, 510.0, "#3"), Part(300.0, 312.0, "#2"), Part(100.0, 112.0, "#1")),
+        0.7,
+    )
+    rig.store.replace_compilations(
+        rig.video.id, rig.store.candidate_profile[rig.cands[0].id], [comp]
+    )
+    return next(c.id for c in rig.store.list_candidates(rig.video.id) if c.segments)
+
+
+def test_listicle_renders_each_part_then_joins_them(rig: Rig) -> None:
+    clip = rig.pipe.ensure_clip(_add_list(rig))
+    out = rig.pipe.render(clip.id, "preview")
+    specs = rig.renderer.specs
+    assert [round(s.duration_s) for s in specs] == [10, 12, 12]  # one render per part, in order
+    assert all(",Badge," in s.ass for s in specs)
+    assert "#3" in specs[0].ass and "#1" in specs[2].ass
+    assert "Top 3 moments" in specs[0].ass and "Top 3 moments" not in specs[1].ass  # title once
+    assert len(rig.renderer.joined) == 1 and len(rig.renderer.joined[0]) == 3
+    assert out.layout_reason == "listicle" and out.render.status == "succeeded"
+    assert rig.pipe.render(clip.id, "preview").cached  # same parts: same render
+
+
+def test_listicle_parts_cannot_be_trimmed(rig: Rig) -> None:
+    cand_id = _add_list(rig)
+    rig.pipe.ensure_clip(cand_id)
+    with pytest.raises(ReviewInvalid, match="parts can't be trimmed"):
+        rig.review.update(cand_id, start_s=101.0)

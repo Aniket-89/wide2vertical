@@ -31,7 +31,7 @@ from clipforge.prompts import load
 
 log = structlog.get_logger(__name__)
 
-PROMPT_ID = "judge.moment.v1"
+PROMPT_ID = "judge.moment.v2"  # v2 adds rage + death
 
 _VERDICT_PROPS: dict[str, Any] = {
     "index": {"type": "integer"},
@@ -71,13 +71,17 @@ class _Verdict(BaseModel):
     clutch: float
     emotional: float
     quotable: float
+    rage: float = 0.0
+    death: float = 0.0
     setup_payoff: bool
     overall: float
     titles: list[str] = Field(default_factory=list)
     hook: str = ""
     reason: str = ""
 
-    @field_validator("funny", "shocking", "clutch", "emotional", "quotable", "overall")
+    @field_validator(
+        "funny", "shocking", "clutch", "emotional", "quotable", "rage", "death", "overall"
+    )
     @classmethod
     def _range(cls, v: float) -> float:
         return _clamp01(v)  # the schema can't express ranges; enforce them here

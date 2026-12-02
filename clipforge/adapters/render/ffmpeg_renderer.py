@@ -8,6 +8,8 @@ bare name (ffmpeg runs with cwd=workdir), which avoids filter-string escaping of
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
+from pathlib import Path
 
 from clipforge.adapters.fetchers.ytdlp import probe_duration
 from clipforge.adapters.proc import ProcError, run
@@ -77,6 +79,30 @@ class FfmpegRenderer:
     @property
     def version(self) -> str:
         return RENDERER_VERSION
+
+    def concat(self, parts: Sequence[Path], output: Path) -> RenderResult:
+        """Stream-copy join (no re-encode): every part comes from ``render`` with the same
+        size, codecs and frame rate, which the concat demuxer needs."""
+        if not parts:
+            raise RenderFailed("nothing to join")
+        listing = output.parent / "parts.txt"
+        # concat-demuxer quoting: wrap in single quotes, escape embedded ones
+        lines = ["file '" + p.resolve().as_posix().replace("'", "'\\''") + "'" for p in parts]
+        listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        args = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(listing),
+            "-c", "copy", "-movflags", "+faststart", str(output),
+        ]  # fmt: skip
+        t0 = time.monotonic()
+        try:
+            run(args, timeout_s=self.timeout_s, cwd=output.parent)
+        except ProcError as exc:
+            raise RenderFailed(f"ffmpeg concat failed: {exc}") from exc
+        if not output.exists() or output.stat().st_size == 0:
+            raise RenderFailed("ffmpeg concat produced no output")
+        got = probe_duration(output) or 0.0
+        return RenderResult(round(got, 3), round(time.monotonic() - t0, 3))
 
     def render(self, spec: RenderSpec) -> RenderResult:
         workdir = spec.output.parent

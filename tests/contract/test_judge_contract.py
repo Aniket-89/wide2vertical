@@ -81,7 +81,7 @@ def judge(request: pytest.FixtureRequest) -> LLMJudge:
 
 def test_judge_contract(judge: LLMJudge) -> None:
     res = judge.judge(ITEMS)
-    assert judge.enabled and judge.model and judge.prompt_id == "judge.moment.v1"
+    assert judge.enabled and judge.model and judge.prompt_id == "judge.moment.v2"
     by_index = {v.index: v for v in res.verdicts}
     assert set(by_index) <= {0, 1} and by_index  # at least one verdict, no unknown indexes
     for v in res.verdicts:

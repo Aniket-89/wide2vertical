@@ -37,6 +37,7 @@ from clipforge.ports.analysis import (
 from clipforge.ports.infra import BlobStore, EventBus
 from clipforge.ports.judge import JudgeUnavailable, LLMJudge
 from clipforge.ports.pipeline import AssetRecord, PipelineError, ResolvedVideo, VideoRecord, Word
+from clipforge.scoring.compilations import CompilationConfig, Moment, build_compilations
 from clipforge.scoring.generate import generate_candidates, summarize
 from clipforge.services._common import require_not_retired, require_video, sha256_text, track_stage
 from clipforge.services.judging import (
@@ -66,6 +67,7 @@ class AnalyzeResult:
     combined: dict[str, float] = field(default_factory=dict)
     judge_status: str = "disabled"
     judge_cost_usd: float = 0.0
+    compilations: int = 0  # listicles stored by this analysis
 
 
 def _hash_params(params: Mapping[str, Any]) -> str:
@@ -83,7 +85,9 @@ class AnalyzePipeline:
         events: EventBus,
         judge: LLMJudge | None = None,
         judge_config: JudgeConfig | None = None,
+        compilation_config: CompilationConfig | None = None,
     ) -> None:
+        self.compilation_config = compilation_config or CompilationConfig()
         self.judge = judge
         self.judge_config = judge_config or JudgeConfig()
         self.store = store
@@ -292,6 +296,7 @@ class AnalyzePipeline:
             judge_status, cost = outcome.status, self.judge_config.cost_usd(outcome.usage)
         elif with_judge and self.judge is not None:
             judge_status = "disabled (NullJudge)"
+        n_comps = self._compile(video.id, profile.id, words, duration) if persist else 0
         return AnalyzeResult(
             video.id,
             profile,
@@ -302,7 +307,37 @@ class AnalyzePipeline:
             summarize(combined),
             judge_status,
             round(cost, 6),
+            n_comps,
         )
+
+    # ------------------------------------------------------------ listicles (ADR-0045)
+    def _compile(
+        self, video_id: UUID, profile_id: UUID, words: Sequence[Word], duration: float
+    ) -> int:
+        """Plan compilations from this analysis' single moments (after judging, so rage and
+        death scores are in), store them, and renumber ranks."""
+        singles = [
+            c
+            for c in self.store.list_candidates(video_id, profile_id, limit=1000)
+            if not c.segments and c.status != "rejected"
+        ]
+        moments = [
+            Moment(
+                c.start_s,
+                c.end_s,
+                c.score,
+                c.components.get("peak_s"),
+                (c.judge or {}).get("scores") if c.judge else None,
+                float(c.components.get("audio_energy", 0.0)),
+            )
+            for c in singles
+        ]
+        comps = build_compilations(moments, words, duration, self.compilation_config)
+        n = self.store.replace_compilations(video_id, profile_id, comps)
+        self.store.rerank(video_id, profile_id)
+        if comps:
+            log.info("compilations", themes=[c.theme for c in comps], stored=n)
+        return n
 
     # ------------------------------------------------------------ judge (M3)
     def _judging(self, judge: LLMJudge) -> Judging:
@@ -341,7 +376,7 @@ class AnalyzePipeline:
         pending = [
             c
             for c in self.store.list_candidates(video.id, profile.id, limit=1000)
-            if c.status == "pending"
+            if c.status == "pending" and not c.segments  # compilations aren't judged
         ]
         top = pending[: judging.budget(duration, profile.params)]
         targets = [

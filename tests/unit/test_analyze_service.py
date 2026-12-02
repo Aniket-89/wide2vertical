@@ -105,10 +105,24 @@ def test_full_analysis_finds_moments_and_stores_candidates(rig: Rig) -> None:
     assert set(res.signals.values()) == {"computed"}
     assert rig.top_recall(res) == 1.0
     stored = rig.store.list_candidates(rig.video.id)
-    assert len(stored) == len(res.candidates) > 0
+    singles = [c for c in stored if not c.segments]
+    assert len(singles) == len(res.candidates) > 0
     assert rig.store.find_asset(rig.video.id, "chat_dump") is not None  # chat cached
     assert rig.store.jobs[(rig.video.id, "signals")]["status"].value == "succeeded"
     assert rig.store.jobs[(rig.video.id, "candidates")]["status"].value == "succeeded"
+
+
+def test_analysis_adds_listicles_and_rerun_does_not_duplicate_them(rig: Rig) -> None:
+    res = rig.p.analyze(rig.video.id)
+    lists = [c for c in rig.store.list_candidates(rig.video.id) if c.segments]
+    assert res.compilations == len(lists) >= 1
+    top = next(c for c in lists if c.theme == "top")
+    assert top.title_suggestions[0].startswith("Top ") and top.status == "pending"
+    labels = [s["label"] for s in top.segments]
+    assert labels[-1] == "#1" and len(labels) >= 3
+    rig.p.analyze(rig.video.id)  # pending lists are replaced, not added again
+    again = [c for c in rig.store.list_candidates(rig.video.id) if c.segments]
+    assert sorted(c.theme for c in again) == sorted(c.theme for c in lists)
 
 
 def test_rerun_uses_caches_and_does_not_duplicate(rig: Rig) -> None:

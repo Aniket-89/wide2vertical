@@ -168,6 +168,7 @@ export function VideoDetailPage({ videoId }: { videoId: string }) {
               <span className="card-media">
                 <Thumb candidateId={c.id} ready={c.thumbnail} label={`Moment ${c.rank} at ${timecode(c.start_s)}`} />
                 <span className="rank" aria-label={`Rank ${c.rank}`}>{c.rank}</span>
+                {c.segments.length > 0 && <span className="list-badge">List · {c.segments.length} parts</span>}
                 <span className="card-len mono">{Math.round(c.end_s - c.start_s)} s</span>
               </span>
               <span className="card-body">

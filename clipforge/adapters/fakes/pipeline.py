@@ -32,6 +32,7 @@ from clipforge.ports.analysis import (
     StoredCandidate,
 )
 from clipforge.ports.judge import (
+    CATEGORIES,
     JudgeInput,
     JudgeResult,
     JudgeUnavailable,
@@ -63,6 +64,7 @@ from clipforge.ports.render import (
     SectionFile,
 )
 from clipforge.rendering.layout import FrameFaces
+from clipforge.scoring.compilations import Compilation
 
 
 class FakeResolver:
@@ -422,6 +424,40 @@ class InMemoryAnalysisStore(InMemoryPipelineStore):
                     )
                     return
 
+    def replace_compilations(
+        self, video_id: UUID, profile_id: UUID, comps: Sequence[Compilation]
+    ) -> int:
+        rows = self.candidates.get(video_id, [])
+        mine = [c for c in rows if self.candidate_profile.get(c.id) == profile_id]
+        drop = {c.id for c in mine if c.theme and c.status == "pending"}
+        kept = {c.theme for c in mine if c.theme and c.id not in drop}
+        rows = [c for c in rows if c.id not in drop]
+        new = []
+        for comp in comps:
+            if comp.theme in kept:
+                continue
+            c = StoredCandidate(
+                new_id(),
+                0,
+                min(p.start_s for p in comp.parts),
+                max(p.end_s for p in comp.parts),
+                comp.score,
+                {"parts": len(comp.parts)},
+                f"{len(comp.parts)}-part list",
+                "pending",
+                (comp.title,),
+                comp.title,
+                None,
+                tuple(
+                    {"start_s": p.start_s, "end_s": p.end_s, "label": p.label} for p in comp.parts
+                ),
+                comp.theme,
+            )
+            self.candidate_profile[c.id] = profile_id
+            new.append(c)
+        self.candidates[video_id] = rows + new
+        return len(new)
+
     def rerank(self, video_id: UUID, profile_id: UUID) -> None:
         rows = self.candidates.get(video_id, [])
         mine = sorted(
@@ -441,8 +477,10 @@ class FakeJudge:
         *,
         fail_calls: set[int] | None = None,
         always_fail: bool = False,
+        categories_fn: Callable[[JudgeInput], Mapping[str, float]] | None = None,
     ) -> None:
         self.score_fn = score_fn or (lambda it: 0.5)
+        self.categories_fn = categories_fn or (lambda it: {})
         self.fail_calls = fail_calls or set()
         self.always_fail = always_fail
         self.calls = 0
@@ -458,7 +496,7 @@ class FakeJudge:
 
     @property
     def prompt_id(self) -> str:
-        return "judge.moment.v1"
+        return "judge.moment.v2"
 
     def judge(self, items: Sequence[JudgeInput]) -> JudgeResult:
         self.calls += 1
@@ -468,13 +506,7 @@ class FakeJudge:
         verdicts = [
             JudgeVerdict(
                 index=it.index,
-                scores={
-                    "funny": 0.1,
-                    "shocking": 0.1,
-                    "clutch": 0.1,
-                    "emotional": 0.1,
-                    "quotable": 0.1,
-                },
+                scores={**dict.fromkeys(CATEGORIES, 0.1), **self.categories_fn(it)},
                 setup_payoff=True,
                 overall=self.score_fn(it),
                 titles=(f"title {it.index} a", f"title {it.index} b", f"title {it.index} c"),
@@ -521,6 +553,8 @@ class InMemoryRenderStore(InMemoryAnalysisStore):
             c.hook_text,
             c.reason,
             c.judge,
+            c.segments,
+            c.theme,
         )
 
     def set_candidate_status(self, candidate_id: UUID, status: str) -> None:
@@ -679,6 +713,7 @@ class FakeRenderer:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
         self.specs: list[RenderSpec] = []
+        self.joined: list[list[bytes]] = []
 
     @property
     def version(self) -> str:
@@ -690,3 +725,8 @@ class FakeRenderer:
             raise RenderFailed("fake: ffmpeg crashed")
         spec.output.write_bytes(b"fake-mp4:" + spec.quality.encode())
         return RenderResult(spec.duration_s, 0.5)
+
+    def concat(self, parts: Sequence[Path], output: Path) -> RenderResult:
+        self.joined.append([p.read_bytes() for p in parts])
+        output.write_bytes(b"fake-mp4:joined:" + str(len(parts)).encode())
+        return RenderResult(float(len(parts)), 0.1)

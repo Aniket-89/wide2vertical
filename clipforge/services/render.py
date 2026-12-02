@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -26,6 +26,7 @@ from clipforge.ports.render import (
     RenderFailed,
     RenderPipelineStore,
     RenderRecord,
+    RenderResult,
     RenderSpec,
     SectionFetcher,
     SectionFile,
@@ -151,6 +152,19 @@ class RenderPipeline:
         words = t[1] if t else []
         override_text = (clip.caption_override or {}).get("text")
         caption_words = clip_words(words, clip.start_s, clip.end_s, override_text)
+        cand = self.store.get_candidate(clip.candidate_id)
+        # A listicle (ADR-0045): each part is cut, reframed and captioned on its own, then
+        # the parts are joined. The clip's own start/end are only the overall span.
+        parts = [
+            {
+                "start_s": float(p["start_s"]),
+                "end_s": float(p["end_s"]),
+                "label": str(p.get("label", "")),
+                "words": clip_words(words, float(p["start_s"]), float(p["end_s"]), None),
+            }
+            for p in (cand.segments if cand else ())
+        ]
+        title = cand.title_suggestions[0] if cand and cand.title_suggestions else ""
         style = self.store.get_caption_style(clip.caption_style_id)
         src = self.store.source_for_video(video)
         crop = clip.crop_override or self.store.source_crop_override(src.id if src else None)
@@ -161,6 +175,8 @@ class RenderPipeline:
             "style_spec": dict(style.spec),
             "crop": crop,
             "kind": kind,
+            "parts": parts,
+            "list_title": title,
         }
 
     def render_hash(self, clip: ClipRecord, inputs: dict[str, Any]) -> str:
@@ -178,6 +194,18 @@ class RenderPipeline:
             "credit": clip.credit_text,
             "intro": clip.commentary_text,
         }
+        if inputs["parts"]:  # a listicle: the parts (and their captions) are the content
+            payload["parts"] = [
+                [
+                    round(p["start_s"], 3),
+                    round(p["end_s"], 3),
+                    p["label"],
+                    [(w.text, round(w.start, 3), round(w.end, 3)) for w in p["words"]],
+                ]
+                for p in inputs["parts"]
+            ]
+            payload["list_title"] = inputs["list_title"]
+            del payload["words"], payload["t"]
         return sha256_text(json.dumps(payload, sort_keys=True, default=str))
 
     def render(self, clip_id: UUID, kind: str, *, force: bool = False) -> RenderOutcome:
@@ -226,6 +254,8 @@ class RenderPipeline:
         video: VideoRecord = inputs["video"]
         out_w, out_h = self.cfg.preview_size if kind == "preview" else self.cfg.final_size
         max_h = self.cfg.preview_max_height if kind == "preview" else self.cfg.final_max_height
+        if inputs["parts"]:
+            return self._render_list(clip, inputs, kind, h, (out_w, out_h), max_h)
         dur = clip.end_s - clip.start_s
         with tempfile.TemporaryDirectory(prefix="clipforge-render-") as tmp:
             workdir = Path(tmp)
@@ -253,6 +283,76 @@ class RenderPipeline:
                 self.store.workspace_id, "clips", str(clip.id), f"{kind}-{h[:12]}.mp4"
             )
             size = self.blobs.put(key, out)
+        return self._finish(clip, video, kind, h, key, size, result, plan.layout, plan.reason)
+
+    def _render_list(
+        self,
+        clip: ClipRecord,
+        inputs: dict[str, Any],
+        kind: str,
+        h: str,
+        size_wh: tuple[int, int],
+        max_h: int,
+    ) -> RenderOutcome:
+        """Render each listicle part (own section, layout and captions; the first part
+        shows the list's title) and join them."""
+        video: VideoRecord = inputs["video"]
+        out_w, out_h = size_wh
+        outs: list[Path] = []
+        seconds = 0.0
+        layouts: list[str] = []
+        intro = clip.commentary_text or inputs["list_title"]
+        with tempfile.TemporaryDirectory(prefix="clipforge-render-") as tmp:
+            workdir = Path(tmp)
+            for i, part in enumerate(inputs["parts"]):
+                pdir = workdir / f"part{i}"
+                pdir.mkdir()
+                a, b = part["start_s"], part["end_s"]
+                dur = b - a
+                sec = self._section(video, a, b, max_h, pdir)
+                offset = a - sec.start_s
+                if offset < -0.05 or offset + dur > sec.duration_s + 0.5:
+                    raise RenderFailed(f"section does not cover part {i + 1}")
+                plan = self._layout(replace(clip, start_s=a, end_s=b), inputs, sec, offset, dur)
+                layouts.append(plan.layout)
+                ass = build_ass(
+                    part["words"],
+                    inputs["style"],
+                    dur,
+                    width=out_w,
+                    height=out_h,
+                    credit=clip.credit_text,
+                    intro=intro if i == 0 else "",
+                    badge=part["label"],
+                )
+                out = pdir / f"{kind}.mp4"
+                res = self.renderer.render(
+                    RenderSpec(sec.path, max(0.0, offset), dur, plan, ass, out_w, out_h, kind, out)
+                )
+                seconds += res.render_seconds
+                outs.append(out)
+            joined = workdir / f"{kind}.mp4"
+            result = self.renderer.concat(outs, joined)
+            key = BlobKey.for_workspace(
+                self.store.workspace_id, "clips", str(clip.id), f"{kind}-{h[:12]}.mp4"
+            )
+            size = self.blobs.put(key, joined)
+        total = type(result)(result.duration_s, round(seconds + result.render_seconds, 3))
+        layout = layouts[0] if len(set(layouts)) == 1 else "mixed"
+        return self._finish(clip, video, kind, h, key, size, total, layout, "listicle")
+
+    def _finish(
+        self,
+        clip: ClipRecord,
+        video: VideoRecord,
+        kind: str,
+        h: str,
+        key: BlobKey,
+        size: int,
+        result: RenderResult,
+        layout: str,
+        reason: str,
+    ) -> RenderOutcome:
         rec = self.store.save_render(
             clip.id,
             kind,
@@ -275,10 +375,10 @@ class RenderPipeline:
             "rendered",
             clip_id=str(clip.id),
             kind=kind,
-            layout=plan.layout,
+            layout=layout,
             seconds=result.render_seconds,
         )
-        return RenderOutcome(rec, False, plan.layout, plan.reason)
+        return RenderOutcome(rec, False, layout, reason)
 
     def _layout(
         self,

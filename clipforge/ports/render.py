@@ -73,6 +73,10 @@ class Renderer(Protocol):
 
     def render(self, spec: RenderSpec) -> RenderResult: ...
 
+    def concat(self, parts: Sequence[Path], output: Path) -> RenderResult:
+        """Join renders made with identical settings into one file, in order."""
+        ...
+
 
 # ---------------------------------------------------------------- persistence
 @dataclass(frozen=True, slots=True)
@@ -90,6 +94,8 @@ class CandidateRecord:
     hook_text: str = ""
     reason: str = ""
     judge: Mapping[str, Any] | None = None
+    segments: tuple[Mapping[str, Any], ...] = ()  # a compilation's parts; () = single moment
+    theme: str = ""
 
 
 @dataclass(frozen=True, slots=True)

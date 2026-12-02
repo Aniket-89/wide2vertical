@@ -38,6 +38,7 @@ from clipforge.ports.pipeline import (
     VideoRecord,
     Word,
 )
+from clipforge.scoring.compilations import Compilation
 
 
 def _source_record(s: m.Source) -> SourceRecord:
@@ -375,7 +376,10 @@ class SqlPipelineStore:
             )
         )
         kept = {
-            (c.start_s, c.end_s) for c in self.session.scalars(select(m.Candidate).where(*scope))
+            (c.start_s, c.end_s)
+            for c in self.session.scalars(
+                select(m.Candidate).where(*scope, m.Candidate.segments.is_(None))
+            )
         }
         inserted = 0
         for rank, w in enumerate(windows, start=1):
@@ -421,9 +425,63 @@ class SqlPipelineStore:
                 tuple(c.title_suggestions or ()),
                 c.hook_text,
                 dict(c.judge) if c.judge else None,
+                tuple(c.segments or ()),
+                c.theme or "",
             )
             for c in self.session.scalars(stmt)
         ]
+
+    def replace_compilations(
+        self, video_id: UUID, profile_id: UUID, comps: Sequence[Compilation]
+    ) -> int:
+        """Store this analysis' compilations. A theme that was already reviewed, or has a
+        clip, keeps the earlier one (the human decision wins); other pending ones are
+        replaced."""
+        scope = (
+            m.Candidate.workspace_id == self.workspace_id,
+            m.Candidate.video_id == video_id,
+            m.Candidate.scoring_profile_id == profile_id,
+            m.Candidate.theme.is_not(None),
+        )
+        has_clip = select(m.Clip.candidate_id).where(m.Clip.workspace_id == self.workspace_id)
+        self.session.execute(
+            delete(m.Candidate).where(
+                *scope, m.Candidate.status == "pending", m.Candidate.id.not_in(has_clip)
+            )
+        )
+        kept = {c.theme for c in self.session.scalars(select(m.Candidate).where(*scope))}
+        inserted = 0
+        for comp in comps:
+            if comp.theme in kept:
+                continue
+            first = comp.parts[0]
+            self.session.add(
+                m.Candidate(
+                    workspace_id=self.workspace_id,
+                    video_id=video_id,
+                    scoring_profile_id=profile_id,
+                    start_s=min(p.start_s for p in comp.parts),
+                    end_s=max(p.end_s for p in comp.parts),
+                    score=comp.score,
+                    components={
+                        "peak_s": (first.start_s + first.end_s) / 2,
+                        "parts": len(comp.parts),
+                    },
+                    reason=f"{len(comp.parts)}-part list, {round(comp.duration_s)} s",
+                    title_suggestions=[comp.title],
+                    hook_text=comp.title,
+                    rank=0,
+                    status="pending",
+                    segments=[
+                        {"start_s": p.start_s, "end_s": p.end_s, "label": p.label}
+                        for p in comp.parts
+                    ],
+                    theme=comp.theme,
+                )
+            )
+            inserted += 1
+        self.session.flush()
+        return inserted
 
     def apply_judgement(
         self,

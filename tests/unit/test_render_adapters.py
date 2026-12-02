@@ -220,3 +220,22 @@ def test_real_facecam_detector_on_faceless_video(test_video: Path) -> None:
     assert (ff.width, ff.height) == (1280, 720)
     assert len(ff.samples) == 3
     assert choose_layout(ff).layout == "center_crop"  # no faces: fill, centred
+
+
+@needs_ffmpeg
+def test_real_listicle_parts_join_without_reencoding(test_video: Path, tmp_path: Path) -> None:
+    plan = choose_layout(FrameFaces(1280, 720, []))  # fill the screen
+    outs = []
+    for i, (start, label) in enumerate([(1.0, "#2"), (4.0, "#1")]):
+        d = tmp_path / f"p{i}"
+        d.mkdir()
+        ass = build_ass(
+            [], CaptionStyle(font="DejaVu Sans"), 2.0, width=540, height=960, badge=label
+        )
+        s = RenderSpec(test_video, start, 2.0, plan, ass, 540, 960, "preview", d / "o.mp4")
+        FfmpegRenderer().render(s)
+        outs.append(s.output)
+    res = FfmpegRenderer().concat(outs, tmp_path / "joined.mp4")
+    info = probe(tmp_path / "joined.mp4")
+    assert (info["w"], info["h"]) == (540, 960) and info["audio"] is True
+    assert abs(res.duration_s - 4.0) < 0.4

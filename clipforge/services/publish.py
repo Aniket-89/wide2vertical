@@ -90,7 +90,10 @@ def clean_description(description: str, credit: str) -> str:
 def default_title(p: Publishable) -> str:
     """The video's shared post title (owner decision 2026-12-02: every clip from one video
     gets the same title), else the AI judge's suggestion, else the reviewer's intro text
-    (2026-12-01: lets autopublish work with the judge off). Empty = a human writes one."""
+    (2026-12-01: lets autopublish work with the judge off). Empty = a human writes one.
+    A listicle always uses its own title ("Top 3 rage moments"): that's what it is."""
+    if p.candidate.segments and p.candidate.title_suggestions:
+        return p.candidate.title_suggestions[0]
     if p.video.post_title.strip():
         return p.video.post_title
     if p.candidate.title_suggestions:
