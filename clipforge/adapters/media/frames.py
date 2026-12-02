@@ -24,6 +24,7 @@ from clipforge.adapters.media.sections import (
 )
 from clipforge.adapters.proc import ProcError, run, safe_url_arg
 from clipforge.adapters.resolvers.urls import EXTRACTOR
+from clipforge.adapters.ytdlp_cookies import cookie_args, explain
 from clipforge.domain.values import Platform
 from clipforge.ports.pipeline import FetchFailed, ResolvedVideo
 
@@ -49,20 +50,29 @@ def _still(src: str, offset_s: float, out: Path, max_height: int, timeout_s: flo
 
 
 class YtDlpFrameGrabber:
-    def __init__(self, resolve_timeout_s: float = 90, frame_timeout_s: float = 60) -> None:
+    def __init__(
+        self,
+        resolve_timeout_s: float = 90,
+        frame_timeout_s: float = 60,
+        cookies: Path | None = None,
+    ) -> None:
         self.resolve_timeout_s = resolve_timeout_s
         self.frame_timeout_s = frame_timeout_s
+        self.cookies = cookies  # YouTube sign-in for age-restricted videos (ADR-0042)
 
     def stream_url(self, video: ResolvedVideo, max_height: int) -> str:
         h = int(max_height)
         args = [sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings", "--no-playlist", "-g",
                 "-f", f"bv*[height<={h}]/b[height<={h}]/b",
-                "--use-extractors", EXTRACTOR[video.platform],
-                "--", safe_url_arg(video.url)]  # fmt: skip
+                "--use-extractors", EXTRACTOR[video.platform]]  # fmt: skip
         try:
-            lines = run(args, timeout_s=self.resolve_timeout_s).stdout.strip().splitlines()
+            with cookie_args(self.cookies, video.platform) as auth:
+                out = run([*args, *auth, "--", safe_url_arg(video.url)],
+                          timeout_s=self.resolve_timeout_s)  # fmt: skip
+            lines = out.stdout.strip().splitlines()
         except ProcError as exc:
-            raise FetchFailed(f"could not resolve stream URL: {exc}") from exc
+            msg = explain(str(exc), self.cookies)
+            raise FetchFailed(f"could not resolve stream URL: {msg}") from exc
         if not lines or not lines[0].startswith("https://"):
             raise FetchFailed("yt-dlp returned no https stream URL")
         return lines[0]
@@ -122,9 +132,12 @@ class HlsFrameGrabber:
 
 class RoutingFrameGrabber:
     def __init__(
-        self, youtube: YtDlpFrameGrabber | None = None, hls: HlsFrameGrabber | None = None
+        self,
+        youtube: YtDlpFrameGrabber | None = None,
+        hls: HlsFrameGrabber | None = None,
+        cookies: Path | None = None,
     ) -> None:
-        self.youtube = youtube or YtDlpFrameGrabber()
+        self.youtube = youtube or YtDlpFrameGrabber(cookies=cookies)
         self.hls = hls or HlsFrameGrabber()
 
     def grab(

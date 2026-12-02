@@ -15,3 +15,7 @@ dist/
 
 # Google OAuth client files (secrets)
 client_secret*.json
+
+# Local secrets folder (mounted read-only into the containers)
+secrets/*
+!secrets/README.md

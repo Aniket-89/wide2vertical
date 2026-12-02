@@ -75,4 +75,20 @@ uploading a file from your computer. Free; posting to your own account needs no 
    caption's first line, followed by the description and credit. Instagram allows a limited
    number of API posts per day (Meta's docs say 50-100).
 
+## Age-restricted YouTube videos (optional)
+
+YouTube only shows some videos to signed-in adults, and the download then fails with "Sign in
+to confirm your age". ClipForge can sign in with cookies exported from a browser:
+
+1. Use a **spare Google account** that is age-verified, not the one that owns your posting
+   channel: Google sometimes flags accounts used for automated downloads.
+2. Open a private/incognito window, sign in to youtube.com with it, and export the
+   youtube.com cookies in Netscape format (e.g. the "Get cookies.txt LOCALLY" extension).
+   Then close the private window without signing out, so YouTube doesn't rotate the session.
+3. Save the file as `secrets/youtube-cookies.txt` in this folder. It is gitignored, mounted
+   read-only into the containers, never logged, and only sent to YouTube.
+4. `docker compose up -d --force-recreate api worker scheduler`
+
+The cookies expire after a few weeks; when age-restricted downloads fail again, export fresh
+ones. Treat the file like a password: anyone with it can use that account.
 See `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/SAAS_READINESS.md`.

@@ -24,6 +24,7 @@ import structlog
 from clipforge.adapters.fetchers.ytdlp import probe_duration
 from clipforge.adapters.proc import ProcError, run, safe_url_arg
 from clipforge.adapters.resolvers.urls import EXTRACTOR
+from clipforge.adapters.ytdlp_cookies import cookie_args, explain
 from clipforge.domain.values import Platform
 from clipforge.ports.pipeline import FetchFailed, ResolvedVideo
 from clipforge.ports.render import SectionFile
@@ -36,12 +37,19 @@ MAX_PLAYLIST_BYTES = 8 * 1024 * 1024
 
 # ====================================================================== YouTube (yt-dlp)
 class YtDlpSectionFetcher:
-    def __init__(self, timeout_s: float = 600, retries: int = 2) -> None:
+    def __init__(self, timeout_s: float = 600, retries: int = 2, cookies: Path | None = None):
         self.timeout_s = timeout_s
         self.retries = retries
+        self.cookies = cookies  # YouTube sign-in for age-restricted videos (ADR-0042)
 
     def build_args(
-        self, video: ResolvedVideo, start_s: float, end_s: float, workdir: Path, max_height: int
+        self,
+        video: ResolvedVideo,
+        start_s: float,
+        end_s: float,
+        workdir: Path,
+        max_height: int,
+        auth: list[str] | None = None,
     ) -> list[str]:
         h = int(max_height)
         return [
@@ -52,6 +60,7 @@ class YtDlpSectionFetcher:
             "--merge-output-format", "mp4",
             "--use-extractors", EXTRACTOR[video.platform],
             "-o", str(workdir / "section.%(ext)s"),
+            *(auth or []),
             "--", safe_url_arg(video.url),
         ]  # fmt: skip
 
@@ -64,12 +73,14 @@ class YtDlpSectionFetcher:
             for old in workdir.glob("section.*"):
                 old.unlink()
             try:
-                run(
-                    self.build_args(video, start_s, end_s, workdir, max_height),
-                    timeout_s=self.timeout_s,
-                )
+                with cookie_args(self.cookies, video.platform) as auth:
+                    run(
+                        self.build_args(video, start_s, end_s, workdir, max_height, auth),
+                        timeout_s=self.timeout_s,
+                    )
             except ProcError as exc:
-                raise FetchFailed(f"section download failed: {exc}") from exc
+                msg = explain(str(exc), self.cookies)
+                raise FetchFailed(f"section download failed: {msg}") from exc
             files = sorted(workdir.glob("section.*"))
             if files:
                 got = probe_duration(files[0])
@@ -288,9 +299,12 @@ class RoutingSectionFetcher:
     """YouTube → yt-dlp sections; HLS platforms → segment fetcher."""
 
     def __init__(
-        self, youtube: YtDlpSectionFetcher | None = None, hls: HlsSegmentFetcher | None = None
+        self,
+        youtube: YtDlpSectionFetcher | None = None,
+        hls: HlsSegmentFetcher | None = None,
+        cookies: Path | None = None,
     ) -> None:
-        self.youtube = youtube or YtDlpSectionFetcher()
+        self.youtube = youtube or YtDlpSectionFetcher(cookies=cookies)
         self.hls = hls or HlsSegmentFetcher()
 
     def fetch_section(

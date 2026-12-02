@@ -435,3 +435,18 @@ first line, so the tag lands there.
 
 **Consequences.** Tags are stored once per source, so they can't be forgotten. A title the
 reviewer types is still tagged; including the tag yourself avoids a duplicate.
+
+## ADR-0042 — Optional YouTube cookies for age-restricted videos (2026-12-02)
+
+**Context.** Age-restricted YouTube videos only download for a signed-in adult account; a
+campaign video failed with "Sign in to confirm your age".
+
+**Decision.** Owner chose to support an exported cookies.txt (`CLIPFORGE_YOUTUBE_COOKIES_FILE`;
+Compose points it at `./secrets/youtube-cookies.txt`, mounted read-only). It is passed to every
+YouTube yt-dlp call (resolve, audio, sections, thumbnails) and to nothing else. yt-dlp rewrites
+its cookies file on exit, so each run gets a private 0600 temp copy that is deleted after. The
+age-gate error is rewritten into instructions. This signs in as the owner's account; it does not
+evade authentication or rate limits.
+
+**Consequences.** Recommend a spare, age-verified Google account (account-flagging risk).
+Cookies expire and must be re-exported. The file is a credential: gitignored, never logged.

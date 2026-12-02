@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     enable_youtube_chat_replay: bool = False
 
     # Transcription (CPU-first; see DECISIONS ADR-0005)
+    # Exported cookies.txt from a signed-in, age-verified (ideally spare) Google account, so
+    # age-restricted YouTube videos download (ADR-0042). Used only if the file exists.
+    youtube_cookies_file: Path | None = None
     whisper_model: str = "small"
     whisper_device: Literal["auto", "cpu", "cuda"] = "cpu"
     whisper_compute_type: str = "int8"

@@ -121,7 +121,7 @@ class Container:
         self, session: Session, workspace_id: WorkspaceId, actor_user_id: UUID | None = None
     ) -> RenderPipeline:
         if self.sections is None:
-            self.sections = RoutingSectionFetcher()
+            self.sections = RoutingSectionFetcher(cookies=self.settings.youtube_cookies_file)
         if self.detector is None:
             self.detector = OpenCvFacecamDetector()
         if self.renderer is None:
@@ -137,7 +137,7 @@ class Container:
 
     def thumbnail_service(self, session: Session, workspace_id: WorkspaceId) -> ThumbnailService:
         if self.frames is None:
-            self.frames = RoutingFrameGrabber()
+            self.frames = RoutingFrameGrabber(cookies=self.settings.youtube_cookies_file)
         return ThumbnailService(SqlPipelineStore(session, workspace_id), self.frames, self.blobs)
 
     def review_service(
@@ -323,7 +323,11 @@ def seal_instagram(
 
 
 def build_resolvers(settings: Settings) -> list[SourceResolver]:
-    return [YouTubeResolver(), TwitchResolver(), KickResolver()]
+    return [
+        YouTubeResolver(cookies=settings.youtube_cookies_file),
+        TwitchResolver(),
+        KickResolver(),
+    ]
 
 
 def build_container(settings: Settings) -> Container:
@@ -334,7 +338,7 @@ def build_container(settings: Settings) -> Container:
         events=InProcessEventBus(),
         quota=AllowAllQuota(),
         resolvers=build_resolvers(settings),
-        fetcher=YtDlpFetcher(),
+        fetcher=YtDlpFetcher(cookies=settings.youtube_cookies_file),
         transcriber=FasterWhisperTranscriber(
             model=settings.whisper_model,
             device=settings.whisper_device,

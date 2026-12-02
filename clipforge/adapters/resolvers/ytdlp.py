@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any, ClassVar
 
 from clipforge.adapters.proc import ProcError, run, safe_url_arg
 from clipforge.adapters.resolvers.urls import EXTRACTOR, normalise_handle, parse_video_url
+from clipforge.adapters.ytdlp_cookies import cookie_args, explain
 from clipforge.domain.values import Platform
 from clipforge.ports.pipeline import ResolvedVideo, ResolveFailed, UnsupportedUrl
 
@@ -54,9 +56,10 @@ def info_to_resolved(platform: Platform, url: str, info: dict[str, Any]) -> Reso
 class YtDlpResolver:
     PLATFORM: ClassVar[Platform]
 
-    def __init__(self, timeout_s: float = 60) -> None:
+    def __init__(self, timeout_s: float = 60, cookies: Path | None = None) -> None:
         self.platform: Platform = type(self).PLATFORM
         self.timeout_s = timeout_s
+        self.cookies = cookies  # YouTube sign-in for age-restricted videos (ADR-0042)
 
     def supports(self, url: str) -> bool:
         p = parse_video_url(url)
@@ -80,13 +83,14 @@ class YtDlpResolver:
             "--no-warnings",
             "--use-extractors",
             EXTRACTOR[self.platform],
-            "--",
-            safe_url_arg(canonical),
         ]
         try:
-            out = run(args, timeout_s=self.timeout_s).stdout
-            info = json.loads(out)
-        except (ProcError, json.JSONDecodeError) as exc:
+            with cookie_args(self.cookies, self.platform) as auth:
+                out = run([*args, *auth, "--", safe_url_arg(canonical)], timeout_s=self.timeout_s)
+            info = json.loads(out.stdout)
+        except ProcError as exc:
+            raise ResolveFailed(explain(str(exc), self.cookies)) from exc
+        except json.JSONDecodeError as exc:
             raise ResolveFailed(str(exc)) from exc
         return info_to_resolved(self.platform, canonical, info)
 
