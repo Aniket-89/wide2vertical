@@ -135,15 +135,28 @@ def test_large_face_means_center_crop_following_face() -> None:
     assert plan.layout == "center_crop" and plan.game.cx == pytest.approx(650, abs=4)
 
 
-def test_no_face_or_moving_face_means_blur_background() -> None:
-    assert choose_layout(faces([None] * 6)).layout == "gameplay_blur_background"
-    moving = [Box(100 + i * 300, 100, 100, 100) for i in range(6)]
-    assert choose_layout(faces(moving)).layout == "gameplay_blur_background"
+def test_no_face_fills_the_screen_from_the_middle() -> None:
+    plan = choose_layout(faces([None] * 6))
+    assert plan.layout == "center_crop" and plan.game.cx == pytest.approx(960, abs=4)
+    assert abs(plan.game.w / plan.game.h - 9 / 16) < 0.01 and plan.game.h == 1080
+
+
+def test_moving_faces_fill_the_screen_aimed_at_the_people() -> None:
+    # faces wander around the right half (e.g. a challenge video): crop follows their median
+    moving = [Box(1000 + i * 150, 300, 150, 150) for i in range(6)]
+    plan = choose_layout(faces(moving))
+    assert plan.layout == "center_crop"
+    assert plan.game.cx == pytest.approx(1450, abs=4)  # median face centre
+
+
+def test_requested_blur_background_still_letterboxes() -> None:
+    plan = choose_layout(faces([None] * 4), requested="gameplay_blur_background")
+    assert plan.layout == "gameplay_blur_background" and plan.game == Box(0, 0, 1920, 1080)
 
 
 def test_requested_facecam_without_face_degrades() -> None:
     plan = choose_layout(faces([None] * 4), requested="facecam_top_gameplay_bottom")
-    assert plan.layout == "gameplay_blur_background" and "none found" in plan.reason
+    assert plan.layout == "center_crop" and "none found" in plan.reason
 
 
 def test_manual_override_uses_normalised_rects() -> None:
@@ -169,12 +182,12 @@ def test_static_crowd_of_small_faces_is_not_a_facecam() -> None:
     ]
     ff = FrameFaces(1920, 1080, [panel] * 8)
     plan = choose_layout(ff)
-    assert plan.layout == "gameplay_blur_background" and "crowd" in plan.reason
+    assert plan.layout == "center_crop" and "crowd" in plan.reason
 
 
 def test_small_centred_single_face_is_not_a_facecam() -> None:
     ff = faces([Box(930, 500, 60, 60)] * 8)  # e.g. IRL streamer far from camera
-    assert choose_layout(ff).layout == "gameplay_blur_background"
+    assert choose_layout(ff).layout == "center_crop"
 
 
 def test_corner_webcam_with_tiny_background_faces_is_still_a_facecam() -> None:

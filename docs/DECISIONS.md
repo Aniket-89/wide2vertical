@@ -466,3 +466,19 @@ upload. Autopublish still requires an own-channel source.
 
 **Consequences.** The owner, not the tool, carries the permission judgment for unlisted
 channels; the audit log shows which posts were confirmed this way.
+
+## ADR-0044: Automatic layout fills the screen
+
+**Context.** Videos without one steady face (challenge videos, vlogs, crowds) used the
+letterboxed `gameplay_blur_background` layout. The owner wants clips to fill the vertical screen.
+
+**Decision (owner, 2026-12-02).** Auto never letterboxes. A facecam stream still gets the
+facecam-over-gameplay stack, and a large steady face still gets a crop that follows it. Everything
+else gets a full-screen 9:16 `center_crop` centred on the median position of the largest face
+across the sampled frames, or on the middle of the frame if there are no faces. A requested
+facecam layout with no facecam found also falls back to this crop. The blurred layout can still
+be chosen per clip. `LAYOUT_RULES_VERSION` is now 3, so old renders are invalidated.
+
+**Consequences.** The sides of the frame are cut off: action at the edges, or gameplay HUD, can
+be lost. The crop is static for the whole clip (no tracking yet). Pick "Full frame, blurred fill"
+on a clip when everything must stay visible.

@@ -2,8 +2,11 @@
 
 Layouts:
 - ``facecam_top_gameplay_bottom``: streamer's facecam overlay stacked over a gameplay crop
-- ``center_crop``: a 9:16 crop following the person (full-cam / just-chatting streams)
+- ``center_crop``: a 9:16 crop that fills the screen, centred on the people in the shot
 - ``gameplay_blur_background``: the whole frame, letterboxed over a blurred zoom of itself
+
+Auto never letterboxes (owner decision 2026-12-02, ADR-0044): anything that isn't a facecam
+stream is filled with a 9:16 crop. The blurred layout can still be picked per clip.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 LAYOUTS = ("facecam_top_gameplay_bottom", "center_crop", "gameplay_blur_background")
-LAYOUT_RULES_VERSION = "2"  # bump when choose_layout logic changes: invalidates renders
+LAYOUT_RULES_VERSION = "3"  # bump when choose_layout logic changes: invalidates renders
 OUT_W, OUT_H = 1080, 1920
 
 
@@ -100,6 +103,19 @@ def _consistent_face(ff: FrameFaces, min_hit_ratio: float) -> Box | None:
     return med if drift <= max(ff.width, ff.height) * 0.08 else None
 
 
+def _focus_x(ff: FrameFaces) -> float | None:
+    """Where the people usually are: median centre of the largest face per sampled frame.
+    Unlike ``_consistent_face`` this accepts faces that move (vlogs, challenge videos)."""
+    xs = [max(fs, key=lambda b: b.w * b.h).cx for fs in ff.samples if fs]
+    return statistics.median(xs) if xs else None
+
+
+def _fill(ff: FrameFaces, reason: str) -> LayoutPlan:
+    """A full-screen 9:16 crop aimed at the people in the shot, or the middle if none."""
+    full = Box(0, 0, ff.width, ff.height)
+    return LayoutPlan("center_crop", None, crop_to_aspect(full, 9, 16, _focus_x(ff)), 0, reason)
+
+
 def _dominant(ff: FrameFaces, min_ratio: float = 0.7, area_ratio: float = 2.5) -> bool:
     """In most frames with faces there is a single face, or the largest is clearly bigger
     than the next one (a webcam, not a panel of people)."""
@@ -175,29 +191,23 @@ def choose_layout(
     if requested == "gameplay_blur_background":
         return LayoutPlan(requested, None, full, 0, "requested")
     if requested == "center_crop":
-        cx = face.cx if face else None
-        return LayoutPlan(requested, None, crop_to_aspect(full, 9, 16, cx), 0, "requested")
+        if face is not None:
+            crop = crop_to_aspect(full, 9, 16, face.cx)
+            return LayoutPlan(requested, None, crop, 0, "requested")
+        return _fill(ff, "requested")
     if requested == "facecam_top_gameplay_bottom":
-        if face is None:  # can't stack a facecam we can't find: show everything instead
-            return LayoutPlan(
-                "gameplay_blur_background", None, full, 0, "facecam requested but none found"
-            )
+        if face is None:  # can't stack a facecam we can't find: fill the screen instead
+            return _fill(ff, "facecam requested but none found")
         return _stack_plan(facecam_from_face(face, W, H), full, "requested")
 
     # auto
     if face is None:
-        return LayoutPlan("gameplay_blur_background", None, full, 0, "no stable face found")
+        return _fill(ff, "no stable face: filled, centred on the people in the shot")
     if face.w / W <= facecam_max_face_ratio:
         # A small stable face is only a facecam overlay if it's the one dominant face and sits
         # toward an edge. A static wide shot of a stage/crowd also has small, still faces.
         if not _dominant(ff) or not _near_edge(face, W, H):
-            return LayoutPlan(
-                "gameplay_blur_background",
-                None,
-                full,
-                0,
-                "small faces but no facecam overlay (crowd or centred)",
-            )
+            return _fill(ff, "small faces but no facecam overlay (crowd or centred): filled")
         return _stack_plan(
             facecam_from_face(face, W, H), full, "small stable face: facecam overlay"
         )

@@ -134,9 +134,9 @@ export const POLICY_LABELS: Record<string, string> = {
 };
 
 export const LAYOUT_LABELS: Record<string, string> = {
-  auto: "Automatic",
+  auto: "Automatic (fills the screen)",
   facecam_top_gameplay_bottom: "Facecam over gameplay",
-  center_crop: "Centre crop",
+  center_crop: "Fill the screen (crop)",
   gameplay_blur_background: "Full frame, blurred fill",
 };
 

@@ -219,4 +219,4 @@ def test_real_facecam_detector_on_faceless_video(test_video: Path) -> None:
     ff = OpenCvFacecamDetector().analyze(test_video, [1.0, 3.0, 5.0])
     assert (ff.width, ff.height) == (1280, 720)
     assert len(ff.samples) == 3
-    assert choose_layout(ff).layout == "gameplay_blur_background"
+    assert choose_layout(ff).layout == "center_crop"  # no faces: fill, centred
