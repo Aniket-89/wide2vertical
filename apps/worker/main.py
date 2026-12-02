@@ -157,7 +157,19 @@ def _publish_stats(payload: dict[str, Any]) -> None:
     log.info("stats_refreshed", rows=n)
 
 
-@dramatiq.actor(actor_name=DISPATCH_ACTOR, max_retries=3, min_backoff=2_000, max_backoff=60_000)
+# Dramatiq kills a job after 10 minutes by default, which cut CPU transcription of a 34-min
+# video short and restarted it from zero. Subprocesses have their own timeouts (fetch 3 h,
+# render 30 min); this is only a backstop for in-process work like faster-whisper.
+JOB_TIME_LIMIT_MS = 6 * 3600 * 1000
+
+
+@dramatiq.actor(
+    actor_name=DISPATCH_ACTOR,
+    max_retries=3,
+    min_backoff=2_000,
+    max_backoff=60_000,
+    time_limit=JOB_TIME_LIMIT_MS,
+)
 def dispatch(kind: str, job_id: str, payload: dict[str, Any]) -> None:
     fn = HANDLERS.get(kind)
     with bind_context(
