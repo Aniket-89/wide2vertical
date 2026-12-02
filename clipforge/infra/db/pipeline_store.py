@@ -70,11 +70,20 @@ def _video_record(v: m.Video) -> VideoRecord:
 
 class SqlPipelineStore:
     def __init__(
-        self, session: Session, workspace_id: WorkspaceId, actor_user_id: UUID | None = None
+        self,
+        session: Session,
+        workspace_id: WorkspaceId,
+        actor_user_id: UUID | None = None,
+        *,
+        show_progress: bool = False,
     ) -> None:
         self.session = session
         self.workspace_id = workspace_id
         self.actor_user_id = actor_user_id
+        # Worker only: commit the "running" row as soon as a stage starts, so the UI can show a
+        # long stage (CPU transcription) as running instead of looking stuck. The worker's
+        # session commits on error too, so a failing stage still ends as FAILED.
+        self.show_progress = show_progress
         self._videos = VideoRepo(session, workspace_id)
         self._jobs = JobRepo(session, workspace_id)
         self._audit = AuditRepo(session, workspace_id)
@@ -248,6 +257,8 @@ class SqlPipelineStore:
         )
         self.session.add(run)
         self.session.flush()
+        if self.show_progress:
+            self.session.commit()
         return run.id
 
     def end_stage(self, run_id: UUID, status: JobStatus, error: str | None = None) -> None:

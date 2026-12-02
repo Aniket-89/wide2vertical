@@ -139,3 +139,27 @@ export const LAYOUT_LABELS: Record<string, string> = {
   center_crop: "Centre crop",
   gameplay_blur_background: "Full frame, blurred fill",
 };
+
+const RUNNING_TEXT: Record<string, string> = {
+  fetch: "Downloading audio",
+  transcribe: "Transcribing speech",
+  signals: "Measuring audio and chat signals",
+  candidates: "Finding moments",
+  judge: "Asking the AI judge",
+};
+
+/** One line saying what's happening right now, so a long stage doesn't look stuck. */
+export function progressNote(stages: Stage[], durationS: number | null, now: number): string | null {
+  if (!isBusy(stages)) return null;
+  const latest = new Map<string, Stage>();
+  for (const s of stages) latest.set(s.stage, s);
+  const running = [...latest.values()].find((s) => s.status === "running" && s.stage !== "thumbnails");
+  if (!running) return "Queued: waiting for the worker to start the next step…";
+  const text = RUNNING_TEXT[running.stage] ?? `Working on ${running.stage}`;
+  const mins = running.started_at ? Math.max(0, Math.floor((now - Date.parse(running.started_at)) / 60_000)) : 0;
+  const elapsed = mins < 1 ? "started under a minute ago" : `${mins} min so far`;
+  const retry = running.attempts > 1 ? `, attempt ${running.attempts}` : "";
+  // CPU transcription on this kind of laptop runs at roughly 3x real time (measured)
+  const hint = running.stage === "transcribe" && durationS ? `; usually about ${Math.max(1, Math.round(durationS / 60 / 3))} min for this video` : "";
+  return `${text}… ${elapsed}${retry}${hint}`;
+}

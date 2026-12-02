@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createClient, errorMessage } from "./api";
-import { duration, isBusy, latestProfiles, MAX_CLIP_S, MIN_CLIP_S, nudge, signalValues, stageTrack, thumbsPending, timecode } from "./format";
+import { duration, isBusy, latestProfiles, progressNote, MAX_CLIP_S, MIN_CLIP_S, nudge, signalValues, stageTrack, thumbsPending, timecode } from "./format";
 import { taggedTitle } from "./components/publish";
 import { diffDraft } from "./pages/Review";
 import type { Candidate, ScoringProfile, Stage } from "./types";
@@ -123,5 +123,23 @@ describe("taggedTitle", () => {
     expect(taggedTitle("Huge play @foltynfamily", "@FoltynFamily")).toBe("Huge play @foltynfamily");
     expect(taggedTitle("Huge play", undefined)).toBe("Huge play");
     expect(taggedTitle("x".repeat(100), "@realfoltyn")).toHaveLength(100);
+  });
+});
+
+describe("progressNote", () => {
+  const now = Date.parse("2026-12-02T10:10:00Z");
+  const run = (name: string, status: string, started: string | null = null, attempts = 1): Stage => ({
+    stage: name, status, attempts, error: null, started_at: started, finished_at: null,
+  });
+  it("says what's running, for how long, and what to expect", () => {
+    const st = [run("fetch", "succeeded"), run("transcribe", "running", "2026-12-02T10:06:00Z")];
+    expect(progressNote(st, 34 * 60, now)).toBe("Transcribing speech… 4 min so far; usually about 11 min for this video");
+  });
+  it("shows queued between steps, retries, and nothing once done", () => {
+    expect(progressNote([run("fetch", "succeeded")], null, now)).toMatch(/^Queued/);
+    expect(progressNote([run("signals", "running", "2026-12-02T10:09:40Z", 2)], null, now))
+      .toBe("Measuring audio and chat signals… started under a minute ago, attempt 2");
+    const done = ["fetch", "transcribe", "signals", "candidates"].map((n) => run(n, "succeeded"));
+    expect(progressNote(done, null, now)).toBeNull();
   });
 });

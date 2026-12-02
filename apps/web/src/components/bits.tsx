@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { signalValues, stageTrack, timecode } from "../format";
+import { progressNote, signalValues, stageTrack, timecode } from "../format";
 import type { Candidate, Stage } from "../types";
 
 /** Why a moment was picked: one bar per signal, in the colour that signal owns. */
@@ -32,7 +32,7 @@ const STAGE_NAMES: Record<string, string> = {
 };
 
 /** Pipeline progress: one segment per stage. */
-export function StageBar({ stages, compact = false }: { stages: Stage[]; compact?: boolean }) {
+export function StageBar({ stages, compact = false, durationS = null }: { stages: Stage[]; compact?: boolean; durationS?: number | null }) {
   const track = stageTrack(stages);
   const failed = track.find((s) => s.status === "failed");
   return (
@@ -44,6 +44,9 @@ export function StageBar({ stages, compact = false }: { stages: Stage[]; compact
           </li>
         ))}
       </ol>
+      {!compact && !failed && progressNote(stages, durationS, Date.now()) && (
+        <p className="muted progress-note" role="status">{progressNote(stages, durationS, Date.now())}</p>
+      )}
       {failed && !compact && (
         <p className="error">
           {STAGE_NAMES[failed.stage] ?? failed.stage} failed{failed.error ? `: ${failed.error}` : "."}

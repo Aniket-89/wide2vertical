@@ -96,6 +96,7 @@ class Container:
     frames: FrameGrabber | None = None  # None = real adapters (lazy)
     publishers: dict[str, Publisher] | None = None  # None = real adapters (lazy)
     secrets: SecretBox | None = None  # None = built from CLIPFORGE_SECRET_KEY when set
+    show_progress: bool = False  # the worker sets this: stage starts are committed at once
     _queue: JobQueue | None = field(default=None, repr=False)
 
     @property
@@ -108,7 +109,9 @@ class Container:
         self, session: Session, workspace_id: WorkspaceId, actor_user_id: UUID | None = None
     ) -> IngestPipeline:
         return IngestPipeline(
-            store=SqlPipelineStore(session, workspace_id, actor_user_id),
+            store=SqlPipelineStore(
+                session, workspace_id, actor_user_id, show_progress=self.show_progress
+            ),
             resolvers=self.resolvers,
             fetcher=self.fetcher,
             transcriber=self.transcriber,
@@ -138,7 +141,8 @@ class Container:
     def thumbnail_service(self, session: Session, workspace_id: WorkspaceId) -> ThumbnailService:
         if self.frames is None:
             self.frames = RoutingFrameGrabber(cookies=self.settings.youtube_cookies_file)
-        return ThumbnailService(SqlPipelineStore(session, workspace_id), self.frames, self.blobs)
+        store = SqlPipelineStore(session, workspace_id, show_progress=self.show_progress)
+        return ThumbnailService(store, self.frames, self.blobs)
 
     def review_service(
         self, session: Session, workspace_id: WorkspaceId, actor_user_id: UUID | None = None
@@ -173,7 +177,9 @@ class Container:
             else build_chat_providers(self.settings, salt=str(workspace_id))
         )
         return AnalyzePipeline(
-            store=SqlPipelineStore(session, workspace_id, actor_user_id),
+            store=SqlPipelineStore(
+                session, workspace_id, actor_user_id, show_progress=self.show_progress
+            ),
             signals=default_signals(),
             chat_providers=chat,
             audio=self.audio,

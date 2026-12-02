@@ -114,7 +114,7 @@ export function VideoDetailPage({ videoId }: { videoId: string }) {
             {duration(v.duration_s) && <span>{duration(v.duration_s)}</span>}
             <a href={v.url} target="_blank" rel="noreferrer noopener">Open original</a>
           </p>
-          <StageBar stages={v.stages} />
+          <StageBar stages={v.stages} durationS={v.duration_s} />
         </header>
       )}
 

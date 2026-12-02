@@ -27,6 +27,7 @@ settings = get_settings()
 configure_logging(settings.log_level, settings.log_json)
 broker = build_worker_broker(settings)
 log = structlog.get_logger("worker")
+get_container().show_progress = True  # the UI sees a stage as running the moment it starts
 
 Handler = Callable[[dict[str, Any]], None]
 HANDLERS: dict[str, Handler] = {}
